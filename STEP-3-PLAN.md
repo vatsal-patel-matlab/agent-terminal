@@ -210,21 +210,21 @@ There are four counters, always in this order. **A counter that is 0 is not show
 
 | Part | Text | Limit |
 |---|---|---|
-| Title | `project · tab name`, for example `agent-test · api server` | 80 characters |
-| Subtitle | `AgentStatus.displayText`: "Waiting for permission", "Asking a question", "Done" or "Failed" | none |
+| Title | What happened: "Claude needs your permission", "Claude has a question", "Claude is done" or "Claude stopped with an error" | none |
+| Subtitle | Where: `project · tab name`, for example `agent-test · api server` | 80 characters |
 | Body | See the next table | 150 characters |
 
 **Project** is the last part of the folder of the pane's shell: `TerminalPaneSession.currentWorkingDirectory()` already gives it. The home folder is shown as `~`. If it is empty, use only the tab name. **Tab name** is `model.title(of:)`. Claude may set it itself; that is fine.
 
 | Status | Event | Body: the first one that is usable text | If nothing is usable |
 |---|---|---|---|
-| Waiting for permission | `PermissionRequest` | `tool_name: ` and then `command`, `file_path` or `url` from `tool_input` | only the tool name, then "Claude needs your permission." |
+| Waiting for permission | `PermissionRequest` | `command` as `Run: touch a.txt`; `file_path` or `url` as `Edit: main.swift` (the tool name, and only the last part of a file path) | only the tool name, then "Open the tab to answer." |
 | Waiting for permission, plan | `PermissionRequest` with tool `ExitPlanMode` | "The plan is ready for you to review." | the same |
-| Waiting for permission | `Notification` | `message` | "Claude needs your permission." |
-| Asking a question | `PreToolUse` or `PermissionRequest` with `AskUserQuestion` | `question` of the first item in `tool_input.questions`. With more: add ` (+2 more)` | "Claude has a question." |
-| Asking a question | `Notification` (elicitation) | `message` | "Claude has a question." |
-| Done | `Stop` | `last_assistant_message` | "Claude has finished." |
-| Failed | `StopFailure` | `last_assistant_message` (here it is the error text), then `error_details`, then `error` | "Claude stopped with an error." |
+| Waiting for permission | `Notification` | `message` | "Open the tab to answer." |
+| Asking a question | `PreToolUse` or `PermissionRequest` with `AskUserQuestion` | `question` of the first item in `tool_input.questions`. With more: add ` (+2 more)` | "Open the tab to answer." |
+| Asking a question | `Notification` (elicitation) | `message` | "Open the tab to answer." |
+| Done | `Stop` | `last_assistant_message` | "Open the tab to see the result." |
+| Failed | `StopFailure` | `last_assistant_message` (here it is the error text), then `error_details`, then `error` | "Open the tab to see the error." |
 
 **Cleaning, one shared function**
 - Look only at the first 1,000 characters. A message can be 10 MB.
@@ -233,7 +233,7 @@ There are four counters, always in this order. **A counter that is 0 is not show
 - Too long: cut and end with `…`. Cut by Swift `Character`, so an emoji never breaks. The limit includes ` (+2 more)`; that part is never cut off.
 - Leave Markdown signs such as `**` as they are.
 - A wrong type (a number, a list, `null`) counts as missing. It must never crash.
-- **Percent signs:** Apple's docs say that in the body `%%` becomes `%`, and other printf-style signs are removed. So `date +%F` would lose text. Replace `%` with `%%` just before giving the text to macOS, in one place. Check in 3.1 if the title and subtitle need it too.
+- **Percent signs:** use the text as it is. Tested in 3.1 on this Mac: `%%` is shown as `%%`, so do not double them.
 
 **Privacy**
 - The text is made while the event is read. It goes with the status change to the alert, and then it is gone. `PaneAgent`, `AgentStore`, views and files never keep it.
@@ -306,7 +306,7 @@ Pressing Return at an empty prompt means "no agent runs here" (step 2). It clear
 - Bundle id `dev.agentterminal.notifycheck`. Build with `swiftc`. Sign with `codesign --sign - --force --deep`, exactly like our app. Compile without Xcode.
 - A small window with buttons: *Ask permission*, *Send done*, *Send needs you*, *Send again with the same id*, *Remove*. A text area shows each result, each error and each callback with its time.
 - "Send" waits 3 seconds, so you can go to another app first.
-- The body is `100% of date +%F`, written with `%%`. The title also has a `%`.
+- The body is `100% of date +%F`, with plain `%` signs. The title also has a `%`.
 - The two sounds are copied into `Contents/Resources` and used with `UNNotificationSound(named:)`. Apple's docs say sounds must be in the app bundle; system sound names alone are not promised.
 - One test button ("Test") on the notification. We need to know this for step 4. **It stays only in the test app.**
 - The app writes down the order of two moments after a click: "app became active" and "click received".
@@ -331,6 +331,12 @@ Pressing Return at an empty prompt means "no agent runs here" (step 2). It clear
 - [ ] **PASS:** banner, two sounds, click with the right id, and remove all work, **also after a new build**. Go on to 3.2.
 - [ ] **PASS with a note:** macOS asks for permission again after each build. This is acceptable. Write it in section 9.
 - [ ] **FAIL:** permission is refused without asking, no banner appears, or clicks do not arrive. First restart the Mac's notification service by logging out and in, and try once more. If it still fails, use the fallback below.
+
+**Results so far (30 December 2026)**
+- Banner: works with `--sign -`.
+- After a new build: still allowed, macOS did not ask again.
+- If the first question is closed without Allow, macOS saves "refused" and never asks again.
+- Still open: click with the right id, order of the two moments, the Test button, same id, remove, two different sounds.
 
 **Fallback if it fails: our own small alert panel**
 - In 3.5, `AlertController` shows an `NSPanel` instead. Everything else stays: rules, texts, removing, `openPane`, menu bar. `AlertPermission` and its menu item are then not needed. Build only one of the two ways, so no protocol is needed.
@@ -400,8 +406,8 @@ Run swift build and swift test. End with the success criteria, each marked pass,
 - `HookEvent.parse` already has the JSON object. It asks `AlertText` for the body there. Do not parse the JSON a second time.
 - `alertText` is set only for the events in the table of section 5, already cleaned and cut. For all other events it is `nil`. The raw fields are never kept.
 - The fallback sentences are in `AlertText`, chosen by status, because a status can change without a text.
-- One function makes the title from a folder path, the home folder and a tab name.
-- The `%%` change is **not** here. It belongs to macOS notifications (3.5). The menu bar does not need it.
+- The titles are in `AlertText`, chosen by status.
+- One function makes the place (`project · tab name`) from a folder path, the home folder and a tab name.
 
 **Automatic tests**
 - `bodyForEveryEventRow` (each row of the section 5 table, usable and missing)
@@ -409,7 +415,7 @@ Run swift build and swift test. End with the success criteria, each marked pass,
 - `newLinesTabsAndControlCharactersBecomeOneSpace`; `onlySpacesCountsAsMissing`
 - `longTextIsCutWithAnEllipsis`; `emojiIsNeverCutInHalf`; `moreQuestionsSuffixSurvivesTheCut`
 - `veryLongMessageStaysShort` (1 MB input gives at most 150 characters)
-- `titleUsesProjectAndTab`; `homeFolderIsATilde`; `missingFolderUsesOnlyTheTab`
+- `everyAlertStatusHasItsOwnTitle`; `placeUsesProjectAndTab`; `homeFolderIsATilde`; `missingFolderUsesOnlyTheTab`
 - `eventsThatCannotAlertCarryNoText` (`UserPromptSubmit` with a `prompt` gives `nil`)
 
 Compare with the input text or the limit, not with the exact fallback wording.
@@ -522,9 +528,10 @@ Run swift build, swift test and scripts/build-app.sh. End with the success crite
 - Remove means both `removePendingNotificationRequests` and `removeDeliveredNotifications`, with the pane's id.
 - The callback of `add` can arrive on any thread. Go back to the main thread, then do the race check of section 3.4.
 - If `add` gives an error: one log line without content. "Not allowed" is `debug`; anything else is `error`.
+- **Tested in 3.1: `add` gives no error when notifications are off.** So read `getNotificationSettings` before showing an alert. If it is not authorized, or `alertStyle` is `.none`, write one `debug` line and skip it.
 - Implement `willPresent` and return banner, list and sound. Without it macOS shows nothing while our app is in front, for example when you are on another tab.
 - Set the delegate and remove all old notifications inside `applicationDidFinishLaunching`. Remove all in `applicationWillTerminate`. macOS may not finish this before the app is gone; the clean-up at the next start covers that.
-- Text comes from section 5. Change `%` to `%%` here.
+- Text comes from section 5, unchanged.
 - Sounds: `build-app.sh` copies the two files from `/System/Library/Sounds` to `Contents/Resources` **before** signing. Both have a format that Apple's docs allow. Keep the two names as constants in one place.
 
 **Behaviour: permission**
@@ -534,12 +541,12 @@ Run swift build, swift test and scripts/build-app.sh. End with the success crite
 
 | macOS says | What the menu item does |
 |---|---|
-| Not asked yet | Asks now |
+| Not asked yet | First says in one sentence: "Click Allow in the next message, or you will get no alerts." Then asks. |
 | Allowed | Says that notifications are on, and offers "Open System Settings" |
-| Refused | Explains: System Settings > Notifications > Agent Terminal > Allow. Offers "Open System Settings". |
+| Refused, or alert style is None | Explains: turn on "Allow notifications" and choose Banners or Alerts. macOS never asks a second time. Offers "Open System Settings". |
 
 - If the user refuses after Connect, do not show another window. The menu item is there.
-- Address for the settings page: `x-apple.systempreferences:com.apple.Notifications-Settings.extension`. **Check first:** run `open "<address>"` in a terminal. Apple does not document it. If it does not work, open the System Settings app.
+- Address for the settings page: `x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.agentterminal.app`. Tested in 3.1: the address opens System Settings. Apple does not document it, so if it fails, open the System Settings app.
 
 **Automatic tests:** the rules are tested in 3.4. Nothing new can be tested without macOS.
 
@@ -548,9 +555,9 @@ Run swift build, swift test and scripts/build-app.sh. End with the success crite
 | Do this | You should see |
 |---|---|
 | Agent Terminal menu > Notifications… | macOS asks once. Allow it. |
-| `sleep 5; ask`, go to the browser | "Waiting for permission", `Bash: touch a.txt`, the "needs you" sound |
-| `sleep 5; $F Stop '"last_assistant_message":"100% done"'`, go to the browser | "Done", `100% done`, the done sound |
-| `sleep 5; $F StopFailure '"error":"rate_limit"'`, go to the browser | "Failed" and the "needs you" sound |
+| `sleep 5; ask`, go to the browser | "Claude needs your permission", `Run: touch a.txt`, the "needs you" sound |
+| `sleep 5; $F Stop '"last_assistant_message":"100% done"'`, go to the browser | "Claude is done", `100% done`, the done sound |
+| `sleep 5; $F StopFailure '"error":"rate_limit"'`, go to the browser | "Claude stopped with an error" and the "needs you" sound |
 | `sleep 5; ask` and stay on the pane | No banner, no sound, only the icon |
 | The same, but go to another tab in our app | A banner |
 | Split; run `sleep 5; ask` left, then click the right pane | No banner: you see both |
@@ -684,7 +691,7 @@ Build, run the tests, run scripts/build-app.sh, and give me the hand test table 
 - Counts and rows come from `AgentOverview`. The marks come from `StatusMark`, drawn into a template image; do not draw them a second time. The plain symbol is `terminal`; it exists on this Mac.
 - `AppDelegate` updates it from the same `store.onChange`. Change the button only if the counts are different, because events come often.
 - The counts are a text with small symbols in it. **Check first:** do they follow a light and a dark menu bar? If not, draw symbols and numbers into one image with `isTemplate = true`.
-- Build the rows in `menuNeedsUpdate`, not at every event. Row titles use the same title function as the notifications.
+- Build the rows in `menuNeedsUpdate`, not at every event. Row titles use the same place function as the notifications.
 - A row calls `AppDelegate.openPane`. "Open Agent Terminal" calls `showMainWindow`.
 - Opening the list must not bring our app to the front.
 - The counts have a VoiceOver text and the same text as a tooltip.
