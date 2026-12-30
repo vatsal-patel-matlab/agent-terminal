@@ -2,7 +2,7 @@
 
 A Mac terminal for running several Claude Code agents at once. It tells you which agent needs you and lets you answer without hunting for the tab. "Agent Terminal" is a working name.
 
-Status: plan only, no code yet. Written 2026-12-30. Coding rules are in `AGENTS.md`.
+Status on 2026-12-30: steps 1 to 3 are done. Step 4 is half done: the rules and the connection exist, but no inbox and no Allow or Deny buttons yet (see `STEP-4-PLAN.md`). Coding rules are in `AGENTS.md`.
 
 ## What is in version 1
 
@@ -225,11 +225,11 @@ Make your own extra backup first: `cp ~/.claude/settings.json ~/Desktop/claude-s
 **Do first:** make one test notification with a button and check it works in the locally signed app. If it does not, stop and tell the user; the fallback is our own floating alert.
 
 **Build**
-- [ ] Notifications for permission, question, done and failed
-- [ ] Click a notification to open the exact pane
-- [ ] Smart silence, and two different sounds
-- [ ] "Next waiting agent" (Cmd+Shift+A)
-- [ ] Menu bar count and agent list
+- [x] Notifications for permission, question, done and failed
+- [x] Click a notification to open the exact pane
+- [x] Smart silence, and two different sounds
+- [x] "Next waiting agent" (Cmd+Shift+A)
+- [x] Menu bar count and agent list
 
 **Details**
 - Ask for notification permission when the user connects Claude Code, not at first launch. If refused, show how to turn it on in System Settings.

@@ -12,6 +12,25 @@ final class ClaudeConnection: NSObject {
     private var isBusy = false
     private var applyInFlight = false
     private var window: NSWindow?
+    /// After Connect, and at the start when Claude was connected before.
+    var onConnected: (() -> Void)?
+
+    /// True when the entries come from an older version of the app, so they cannot carry answers.
+    private(set) var needsUpdate = false
+
+    /// Only reads. The file is never written without a click.
+    func checkAtStart() {
+        let url = Self.settingsURL
+        queue.async { [weak self] in
+            let state = try? ClaudeSettingsFile(fileURL: url, now: Date()).prepare(connecting: true).state
+            DispatchQueue.main.async {
+                self?.needsUpdate = state == .outdated
+                if state == .connected || state == .outdated {
+                    self?.onConnected?()
+                }
+            }
+        }
+    }
 
     func presentConnect() {
         present(connecting: true)
@@ -85,7 +104,7 @@ final class ClaudeConnection: NSObject {
         textView.isEditable = false
         textView.isSelectable = true
         textView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        textView.string = previewText(prepared, connecting: connecting)
+        textView.string = previewText(connecting: connecting)
         scroll.documentView = textView
         root.addSubview(scroll)
 
@@ -150,17 +169,16 @@ final class ClaudeConnection: NSObject {
         return lines.joined(separator: "\n")
     }
 
-    private func previewText(_ prepared: ClaudeSettingsPreparation, connecting: Bool) -> String {
-        if connecting {
-            return String(data: prepared.newBytes, encoding: .utf8) ?? ""
+    /// Only our own entries. The rest of the file is private and does not change.
+    private func previewText(connecting: Bool) -> String {
+        let entries = ClaudeHooks.entries.map { entry in
+            let event = entry.matcher.map { "\(entry.event) (matcher \($0))" } ?? entry.event
+            return connecting ? "\(event)\n\(entry.command)\n" : event
         }
-        return "These entries, whose command contains \(AgentTerminalHook.marker), will be removed.\n\n"
-            + ClaudeHooks.entries.map { entry in
-                if let matcher = entry.matcher {
-                    return "\(entry.event) (matcher \(matcher))"
-                }
-                return entry.event
-            }.joined(separator: "\n")
+        let title = connecting
+            ? "These entries will be added. Nothing else in the file changes."
+            : "These entries, whose command contains \(AgentTerminalHook.marker), will be removed."
+        return title + "\n\n" + entries.joined(separator: "\n")
     }
 
     @objc private func cancelPreview() {
@@ -188,6 +206,7 @@ final class ClaudeConnection: NSObject {
             do {
                 try pending.file.apply(pending.prepared)
                 DispatchQueue.main.async {
+                    self?.needsUpdate = false
                     if pending.connecting {
                         Log.settings.info("connected")
                     } else {
@@ -203,6 +222,9 @@ final class ClaudeConnection: NSObject {
                         """
                     )
                     self?.finishPreview()
+                    if pending.connecting {
+                        self?.onConnected?()
+                    }
                 }
             } catch {
                 DispatchQueue.main.async {

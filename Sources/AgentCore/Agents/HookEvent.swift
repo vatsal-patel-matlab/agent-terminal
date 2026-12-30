@@ -2,18 +2,27 @@ import Foundation
 
 public enum AgentTerminalHook {
     public static let marker = "agent-terminal-hook"
-    public static let requestPath = "/agent-terminal-hook"
+    public static let requestPath = "/\(marker)"
     public static let paneHeader = "X-Agent-Tab"
+    /// Sent only by a hook that passes our reply on to Claude.
+    public static let canAnswerHeader = "X-Agent-Can-Answer"
     public static let socketEnvironmentKey = "AGENT_TERMINAL_SOCK"
     public static let paneEnvironmentKey = "AGENT_TERMINAL_PANE"
     public static let maxBodyBytes = 10 * 1024 * 1024
     public static let maxHeaderBytes = 16 * 1024
 }
 
+enum ToolName {
+    static let question = "AskUserQuestion"
+    static let plan = "ExitPlanMode"
+}
+
 public struct HookEvent: Equatable, Sendable {
     public let sessionID: String
     public let agentID: String?
     public let kind: Kind
+    /// Short text for an alert. Passed on once, never kept or logged.
+    public let alertText: String?
 
     public enum Kind: Equatable, Sendable {
         case sessionStart(source: String?)
@@ -49,10 +58,11 @@ public struct HookEvent: Equatable, Sendable {
         }
     }
 
-    public init(sessionID: String, agentID: String?, kind: Kind) {
+    public init(sessionID: String, agentID: String?, kind: Kind, alertText: String? = nil) {
         self.sessionID = sessionID
         self.agentID = agentID
         self.kind = kind
+        self.alertText = alertText
     }
 
     public static func parse(_ data: Data) -> HookEvent? {
@@ -85,7 +95,7 @@ public struct HookEvent: Equatable, Sendable {
         case "PostToolUseFailure":
             kind = .postToolUseFailure
         case "Stop":
-            kind = .stop(hasBackgroundTasks: hasListEntries(object["background_tasks"]))
+            kind = .stop(hasBackgroundTasks: hasWork(object["background_tasks"]))
         case "StopFailure":
             kind = .stopFailure
         case "Interrupt":
@@ -95,7 +105,10 @@ public struct HookEvent: Equatable, Sendable {
         default:
             kind = .unknown(name: name)
         }
-        return HookEvent(sessionID: sessionID, agentID: agentID, kind: kind)
+        return HookEvent(
+            sessionID: sessionID, agentID: agentID, kind: kind,
+            alertText: AlertText.body(for: kind, fields: object)
+        )
     }
 
     private static func stringValue(_ value: Any?) -> String? {
@@ -107,8 +120,12 @@ public struct HookEvent: Equatable, Sendable {
         return text
     }
 
-    private static func hasListEntries(_ value: Any?) -> Bool {
-        guard let list = value as? [Any] else { return false }
-        return !list.isEmpty
+    /// A dev server or a watcher may run for ever, so it does not keep Claude "working".
+    private static func hasWork(_ value: Any?) -> Bool {
+        guard let tasks = value as? [Any] else { return false }
+        return tasks.contains { task in
+            let type = (task as? [String: Any])?["type"] as? String
+            return type != "shell" && type != "monitor"
+        }
     }
 }

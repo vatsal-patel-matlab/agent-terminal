@@ -37,7 +37,7 @@ If any part fails, Claude and the shell keep working as normal. Only the icon ma
 | Mid-turn | Status is Working, Waiting for permission or Asking a question |
 | Main agent | An event with no `agent_id` |
 | Subagent | An event with an `agent_id` |
-| Waiter | The agent that caused the current wait: the main agent, or one subagent id |
+| Waiters | Every agent that waits now (the main agent or subagent ids), and what each one waits for |
 
 ## 3. Status rules (the one complete table)
 
@@ -71,23 +71,23 @@ Do these in order. "Ignore" means: change nothing and write one `debug` log line
 | `SessionStart` | source `startup`, same owner as before | mid-turn | Same (it arrived late) |
 | `SessionStart` | every other case, also an unknown or missing source | any | Ready |
 | `UserPromptSubmit` | main agent | any | Working |
-| `PreToolUse` | `tool_name` is `AskUserQuestion` | any | Asking a question; remember the waiter |
+| `PreToolUse` | `tool_name` is `AskUserQuestion` | any | Asking a question; add the waiter |
 | `PreToolUse` | any other tool | any | Same |
 | `PermissionRequest` | `permission_mode` is `dontAsk` | any | Same (Claude refuses by itself, no prompt is shown) |
-| `PermissionRequest` | `tool_name` is `AskUserQuestion` | any | Asking a question; remember the waiter |
-| `PermissionRequest` | any other tool, also `ExitPlanMode` or missing name | any | Waiting for permission; remember the waiter |
-| `Notification` | `permission_prompt` | already waiting or asking | Same, and keep the old waiter |
+| `PermissionRequest` | `tool_name` is `AskUserQuestion` | any | Asking a question; add the waiter |
+| `PermissionRequest` | any other tool, also `ExitPlanMode` or missing name | any | Waiting for permission; add the waiter |
+| `Notification` | `permission_prompt` | already waiting or asking | Same, and keep the old waiters |
 | `Notification` | `permission_prompt` | any other | Waiting for permission |
-| `Notification` | `elicitation_dialog` or `elicitation_url_dialog` | already waiting or asking | Same, and keep the old waiter |
+| `Notification` | `elicitation_dialog` or `elicitation_url_dialog` | already waiting or asking | Same, and keep the old waiters |
 | `Notification` | `elicitation_dialog` or `elicitation_url_dialog` | any other | Asking a question |
 | `Notification` | any other type | any | Same |
-| `PostToolUse`, `PostToolUseFailure` | sent by the waiter | waiting or asking | Working |
+| `PostToolUse`, `PostToolUseFailure` | sent by a waiter | waiting or asking | Remove this waiter. Working if nobody else waits |
 | `PostToolUse`, `PostToolUseFailure` | sent by somebody else | waiting or asking | Same (another agent still waits for you) |
 | `PostToolUse`, `PostToolUseFailure` | main agent | any other | Working |
 | `PostToolUse`, `PostToolUseFailure` | subagent | No agent | Working |
 | `PostToolUse`, `PostToolUseFailure` | subagent | Ready, Working, Done, Failed | Same |
 | `Stop` | main agent, `background_tasks` missing, empty or not a list | any | Done |
-| `Stop` | main agent, `background_tasks` has entries | waiting or asking, and the waiter is a subagent | Same |
+| `Stop` | main agent, `background_tasks` has entries | waiting or asking, and a subagent waits | Same |
 | `Stop` | main agent, `background_tasks` has entries | any other | Working |
 | `StopFailure` | main agent | any | Failed |
 | `Interrupt` | main agent | any | Ready |
@@ -97,7 +97,7 @@ Do these in order. "Ignore" means: change nothing and write one `debug` log line
 
 Notes:
 - `session_crons` on `Stop` is not used. A `/loop` that sleeps between runs shows Done, then Working again when it wakes up.
-- Leaving a waiting status always clears the waiter.
+- Leaving a waiting status always clears the waiters.
 - Do not compare `prompt_id` or times to find late events. Claude waits for our reply before it goes on, so normal order is safe. A wrong guess here could drop a real `Stop`.
 
 ### 3.3 Things you do in the app
@@ -331,7 +331,7 @@ End with the success criteria, each marked pass, fail or not checked. Do not com
 **Files:** add `PaneAgent.swift`, `AgentStore.swift`, `PaneAgentTests.swift`, `AgentStoreTests.swift`. Change `Log` (add `status`).
 
 **Behaviour: `PaneAgent`** (struct)
-- Holds: status, owner session, last ended session, waiter. All `private(set)` or private.
+- Holds: status, owner session, last ended session, waiters. All `private(set)` or private.
 - Has one method for a hook event, one for a key, one for "viewed" and one for "agent process is gone".
 - Keys are an enum in `AgentCore`: `submit`, `escape`, `digit`, `other`. No `NSEvent` here.
 

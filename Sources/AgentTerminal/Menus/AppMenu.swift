@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor
-final class AppMenuTarget: NSObject {
+final class AppMenuTarget: NSObject, NSMenuItemValidation {
     private let workspace: WorkspaceController
     private let claudeConnection: ClaudeConnection
 
@@ -9,6 +9,14 @@ final class AppMenuTarget: NSObject {
         self.workspace = workspace
         self.claudeConnection = claudeConnection
         super.init()
+    }
+
+    /// macOS calls this each time a menu opens.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(connectClaude(_:)) {
+            menuItem.title = claudeConnection.needsUpdate ? "Update Claude Connection…" : AppMenu.connectTitle
+        }
+        return true
     }
 
     @objc func newTab(_ sender: Any?) { workspace.newTab() }
@@ -22,12 +30,16 @@ final class AppMenuTarget: NSObject {
     @objc func moveTabLeft(_ sender: Any?) { workspace.moveTabLeft() }
     @objc func moveTabRight(_ sender: Any?) { workspace.moveTabRight() }
     @objc func selectTab(_ sender: NSMenuItem) { workspace.selectTab(index: sender.tag - 1) }
+    @objc func nextWaitingAgent(_ sender: Any?) { workspace.focusNextWaitingAgent() }
+    @objc func showNotificationSettings(_ sender: Any?) { Task { await AlertPermission.presentFromMenu() } }
     @objc func connectClaude(_ sender: Any?) { claudeConnection.presentConnect() }
     @objc func disconnectClaude(_ sender: Any?) { claudeConnection.presentDisconnect() }
 }
 
 @MainActor
 enum AppMenu {
+    static let connectTitle = "Connect Claude Code…"
+
     static func install(workspace: WorkspaceController, menuTarget: AppMenuTarget) {
         let mainMenu = NSMenu()
         let appName = "Agent Terminal"
@@ -37,8 +49,9 @@ enum AppMenu {
         let appMenu = NSMenu()
         appItem.submenu = appMenu
         appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        appMenu.addItem(targetItem(menuTarget, title: "Connect Claude Code…", action: #selector(AppMenuTarget.connectClaude(_:)), key: "", modifiers: []))
+        appMenu.addItem(targetItem(menuTarget, title: connectTitle, action: #selector(AppMenuTarget.connectClaude(_:)), key: "", modifiers: []))
         appMenu.addItem(targetItem(menuTarget, title: "Disconnect Claude Code…", action: #selector(AppMenuTarget.disconnectClaude(_:)), key: "", modifiers: []))
+        appMenu.addItem(targetItem(menuTarget, title: "Notifications…", action: #selector(AppMenuTarget.showNotificationSettings(_:)), key: "", modifiers: []))
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
@@ -92,6 +105,8 @@ enum AppMenu {
         let item = NSMenuItem()
         let menu = NSMenu(title: "View")
         item.submenu = menu
+        menu.addItem(targetItem(menuTarget, title: "Next Waiting Agent", action: #selector(AppMenuTarget.nextWaitingAgent(_:)), key: "A", modifiers: [.command, .shift]))
+        menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Move Tab Left", action: #selector(AppMenuTarget.moveTabLeft(_:)), key: ""))
         menu.addItem(targetItem(menuTarget, title: "Move Tab Right", action: #selector(AppMenuTarget.moveTabRight(_:)), key: ""))
         menu.addItem(NSMenuItem.separator())

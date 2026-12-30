@@ -17,16 +17,30 @@ public enum ClaudeHooks {
     public struct Entry: Equatable, Sendable {
         public let event: String
         public let matcher: String?
+        /// This hook may wait for the user and passes the answer on to Claude.
+        var canAnswer = false
+
+        public var command: String { ClaudeHooks.command(canAnswer: canAnswer) }
+        /// Longer than curl waits, so curl always ends first and Claude sees no error.
+        var timeout: Int { canAnswer ? 600 : 5 }
     }
 
-    public static let command =
-        #"[ -S "$AGENT_TERMINAL_SOCK" ] && /usr/bin/curl -q -s -o /dev/null --noproxy '*' --max-time 2 --unix-socket "$AGENT_TERMINAL_SOCK" -H "X-Agent-Tab: $AGENT_TERMINAL_PANE" -H "Expect:" --data-binary @- http://localhost/agent-terminal-hook 2>/dev/null || true"#
+    /// Without the app, or after any error, it prints nothing. Claude then goes on as usual.
+    static func command(canAnswer: Bool) -> String {
+        let socket = "\"$\(AgentTerminalHook.socketEnvironmentKey)\""
+        let limits = canAnswer
+            ? "--fail --connect-timeout 2 --max-time 590 -H \"\(AgentTerminalHook.canAnswerHeader): 1\""
+            : "-o /dev/null --max-time 2"
+        return "[ -S \(socket) ] && /usr/bin/curl -q -s --noproxy '*' \(limits) --unix-socket \(socket)"
+            + " -H \"\(AgentTerminalHook.paneHeader): $\(AgentTerminalHook.paneEnvironmentKey)\" -H \"Expect:\""
+            + " --data-binary @- http://localhost\(AgentTerminalHook.requestPath) 2>/dev/null || true"
+    }
 
     public static let entries: [Entry] = [
         Entry(event: "SessionStart", matcher: nil),
         Entry(event: "UserPromptSubmit", matcher: nil),
-        Entry(event: "PreToolUse", matcher: "AskUserQuestion"),
-        Entry(event: "PermissionRequest", matcher: nil),
+        Entry(event: "PreToolUse", matcher: ToolName.question, canAnswer: true),
+        Entry(event: "PermissionRequest", matcher: nil, canAnswer: true),
         Entry(event: "PostToolUse", matcher: nil),
         Entry(event: "PostToolUseFailure", matcher: nil),
         Entry(event: "Notification", matcher: "permission_prompt|elicitation_dialog|elicitation_url_dialog"),
@@ -51,7 +65,7 @@ public enum ClaudeHooks {
         if try state(of: text) == .connected {
             return text
         }
-        return try stringify("connect(parseObject(input), marker, command, entries)", input: text, original: text)
+        return try stringify("connect(parseObject(input), marker, entries)", input: text, original: text)
     }
 
     public static func removingConnection(from text: String) throws -> String {
@@ -75,9 +89,9 @@ public enum ClaudeHooks {
         guard let item = dictionary(raw) else { return false }
         guard item["event"] as? String == entry.event else { return false }
         guard stringOrNil(item["matcher"]) == entry.matcher else { return false }
-        guard item["command"] as? String == command else { return false }
+        guard item["command"] as? String == entry.command else { return false }
         guard item["type"] as? String == "command" else { return false }
-        return intValue(item["timeout"]) == 5
+        return intValue(item["timeout"]) == entry.timeout
     }
 
     private static func dictionary(_ raw: Any) -> [String: Any]? {
@@ -129,7 +143,6 @@ public enum ClaudeHooks {
         context.evaluateScript(script)
         context.setObject(input, forKeyedSubscript: "input" as NSString)
         context.setObject(AgentTerminalHook.marker, forKeyedSubscript: "marker" as NSString)
-        context.setObject(command, forKeyedSubscript: "command" as NSString)
         context.setObject(entryObjects, forKeyedSubscript: "entries" as NSString)
         guard thrown == nil else { throw mapError(thrown) }
         guard let value = context.evaluateScript(expression), thrown == nil else {
@@ -140,7 +153,7 @@ public enum ClaudeHooks {
 
     private static var entryObjects: [[String: Any]] {
         entries.map { entry in
-            var item: [String: Any] = ["event": entry.event]
+            var item: [String: Any] = ["event": entry.event, "command": entry.command, "timeout": entry.timeout]
             if let matcher = entry.matcher {
                 item["matcher"] = matcher
             }
@@ -226,13 +239,13 @@ public enum ClaudeHooks {
       if (Object.keys(obj.hooks).length === 0) delete obj.hooks;
       return obj;
     }
-    function connect(obj, marker, command, entries) {
+    function connect(obj, marker, entries) {
       obj = strip(obj, marker);
       if (!obj.hooks) obj.hooks = {};
       for (var i = 0; i < entries.length; i++) {
         var event = entries[i].event;
         if (!obj.hooks[event]) obj.hooks[event] = [];
-        var hook = { type: 'command', command: command, timeout: 5 };
+        var hook = { type: 'command', command: entries[i].command, timeout: entries[i].timeout };
         var group = { hooks: [hook] };
         if (typeof entries[i].matcher === 'string') {
           group = { matcher: entries[i].matcher, hooks: [hook] };

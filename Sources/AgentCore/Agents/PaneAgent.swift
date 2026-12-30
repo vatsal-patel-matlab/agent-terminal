@@ -7,7 +7,7 @@ public enum PaneApplyOutcome: Equatable, Sendable {
 }
 
 public struct PaneAgent: Equatable, Sendable {
-    public enum Waiter: Equatable, Sendable {
+    public enum Waiter: Hashable, Sendable {
         case main
         case subagent(String)
     }
@@ -15,7 +15,14 @@ public struct PaneAgent: Equatable, Sendable {
     public private(set) var status: AgentStatus
     private var ownerSession: String?
     private var lastEndedSession: String?
-    private var waiter: Waiter?
+    /// Subagents can wait at the same time. The value is what each one waits for.
+    private var waiters: [Waiter: AgentStatus] = [:]
+    private var failureWasSeen = false
+
+    /// A result you have not looked at yet.
+    public var isUnread: Bool {
+        status == .done || (status == .failed && !failureWasSeen)
+    }
 
     public init(
         status: AgentStatus = .noAgent,
@@ -26,7 +33,9 @@ public struct PaneAgent: Equatable, Sendable {
         self.status = status
         self.ownerSession = ownerSession
         self.lastEndedSession = lastEndedSession
-        self.waiter = waiter
+        if let waiter {
+            waiters[waiter] = status
+        }
     }
 
     public mutating func apply(event: HookEvent) -> PaneApplyOutcome {
@@ -61,12 +70,16 @@ public struct PaneAgent: Equatable, Sendable {
             return .unchanged
         case .done:
             return set(.ready)
-        case .noAgent, .ready, .working, .failed:
+        case .failed:
+            failureWasSeen = true
+            return .unchanged
+        case .noAgent, .ready, .working:
             return .unchanged
         }
     }
 
     public mutating func viewed() -> PaneApplyOutcome {
+        failureWasSeen = status == .failed
         if status == .done {
             return set(.ready)
         }
@@ -76,8 +89,14 @@ public struct PaneAgent: Equatable, Sendable {
     public mutating func agentProcessGone() -> PaneApplyOutcome {
         guard status != .noAgent else { return .unchanged }
         ownerSession = nil
-        waiter = nil
         return set(.noAgent)
+    }
+
+    /// The user answered in the app. `stillWaiting`: this agent has another request there.
+    public mutating func answered(by agentID: String?, stillWaiting: Bool) -> PaneApplyOutcome {
+        let waiter = identity(agentID)
+        guard waiters[waiter] != nil, !stillWaiting else { return .unchanged }
+        return remove(waiter)
     }
 
     private enum Ownership {
@@ -130,9 +149,8 @@ public struct PaneAgent: Equatable, Sendable {
         case .userPromptSubmit:
             return set(.working)
         case .preToolUse(let toolName):
-            if toolName == "AskUserQuestion" {
-                rememberWaiter(from: event)
-                return set(.askingQuestion)
+            if toolName == ToolName.question {
+                return wait(.askingQuestion, event)
             }
             return .unchanged
         case .permissionRequest(let toolName, let permissionMode):
@@ -150,7 +168,6 @@ public struct PaneAgent: Equatable, Sendable {
         case .sessionEnd:
             lastEndedSession = event.sessionID
             ownerSession = nil
-            waiter = nil
             return set(.noAgent)
         case .unknown:
             return .unchanged
@@ -187,12 +204,10 @@ public struct PaneAgent: Equatable, Sendable {
         if permissionMode == "dontAsk" {
             return .unchanged
         }
-        if toolName == "AskUserQuestion" {
-            rememberWaiter(from: event)
-            return set(.askingQuestion)
+        if toolName == ToolName.question {
+            return wait(.askingQuestion, event)
         }
-        rememberWaiter(from: event)
-        return set(.waitingPermission)
+        return wait(.waitingPermission, event)
     }
 
     private mutating func applyNotification(type: String?, event: HookEvent) -> PaneApplyOutcome {
@@ -201,14 +216,12 @@ public struct PaneAgent: Equatable, Sendable {
             if status.isWaitingOrAsking {
                 return .unchanged
             }
-            rememberWaiter(from: event)
-            return set(.waitingPermission)
+            return wait(.waitingPermission, event)
         case "elicitation_dialog", "elicitation_url_dialog":
             if status.isWaitingOrAsking {
                 return .unchanged
             }
-            rememberWaiter(from: event)
-            return set(.askingQuestion)
+            return wait(.askingQuestion, event)
         default:
             return .unchanged
         }
@@ -216,10 +229,8 @@ public struct PaneAgent: Equatable, Sendable {
 
     private mutating func applyPostToolUse(_ event: HookEvent) -> PaneApplyOutcome {
         if status.isWaitingOrAsking {
-            if waiterMatches(event) {
-                return set(.working)
-            }
-            return .unchanged
+            let waiter = identity(event.agentID)
+            return waiters[waiter] == nil ? .unchanged : remove(waiter)
         }
         if event.isMainAgent {
             return set(.working)
@@ -234,44 +245,35 @@ public struct PaneAgent: Equatable, Sendable {
         if !hasBackgroundTasks {
             return set(.done)
         }
-        if status.isWaitingOrAsking, isSubagentWaiter {
-            return .unchanged
-        }
-        return set(.working)
+        return remove(.main)
     }
 
-    private mutating func rememberWaiter(from event: HookEvent) {
-        if status.isWaitingOrAsking {
-            return
-        }
-        waiter = waiterIdentity(event)
+    private mutating func wait(_ status: AgentStatus, _ event: HookEvent) -> PaneApplyOutcome {
+        waiters[identity(event.agentID)] = status
+        return set(status)
     }
 
-    private func waiterMatches(_ event: HookEvent) -> Bool {
-        waiter == waiterIdentity(event)
+    /// Working again, unless another agent still waits.
+    private mutating func remove(_ waiter: Waiter) -> PaneApplyOutcome {
+        waiters[waiter] = nil
+        if waiters.isEmpty { return set(.working) }
+        return set(waiters.values.contains(.waitingPermission) ? .waitingPermission : .askingQuestion)
     }
 
-    private var isSubagentWaiter: Bool {
-        if case .subagent = waiter { return true }
-        return false
-    }
-
-    private func waiterIdentity(_ event: HookEvent) -> Waiter {
-        if let agentID = event.agentID {
-            return .subagent(agentID)
-        }
-        return .main
+    private func identity(_ agentID: String?) -> Waiter {
+        agentID.map(Waiter.subagent) ?? .main
     }
 
     private mutating func set(_ new: AgentStatus) -> PaneApplyOutcome {
         let from = status
-        if from.isWaitingOrAsking, !new.isWaitingOrAsking {
-            waiter = nil
+        if !new.isWaitingOrAsking {
+            waiters = [:]
         }
         if from == new {
             return .unchanged
         }
         status = new
+        failureWasSeen = false
         return .changed(from: from, to: new)
     }
 }

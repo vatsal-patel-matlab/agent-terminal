@@ -528,7 +528,7 @@ Run swift build, swift test and scripts/build-app.sh. End with the success crite
 - Remove means both `removePendingNotificationRequests` and `removeDeliveredNotifications`, with the pane's id.
 - The callback of `add` can arrive on any thread. Go back to the main thread, then do the race check of section 3.4.
 - If `add` gives an error: one log line without content. "Not allowed" is `debug`; anything else is `error`.
-- **Tested in 3.1: `add` gives no error when notifications are off.** So read `getNotificationSettings` before showing an alert. If it is not authorized, or `alertStyle` is `.none`, write one `debug` line and skip it.
+- **Tested in 3.1: `add` gives no error when notifications are off.** So read `getNotificationSettings` before showing an alert. If it is not authorized, write one `debug` line and skip it.
 - Implement `willPresent` and return banner, list and sound. Without it macOS shows nothing while our app is in front, for example when you are on another tab.
 - Set the delegate and remove all old notifications inside `applicationDidFinishLaunching`. Remove all in `applicationWillTerminate`. macOS may not finish this before the app is gone; the clean-up at the next start covers that.
 - Text comes from section 5, unchanged.
@@ -543,7 +543,7 @@ Run swift build, swift test and scripts/build-app.sh. End with the success crite
 |---|---|
 | Not asked yet | First says in one sentence: "Click Allow in the next message, or you will get no alerts." Then asks. |
 | Allowed | Says that notifications are on, and offers "Open System Settings" |
-| Refused, or alert style is None | Explains: turn on "Allow notifications" and choose Banners or Alerts. macOS never asks a second time. Offers "Open System Settings". |
+| Refused | Explains: turn on "Allow notifications" and choose Banners or Alerts. macOS never asks a second time. Offers "Open System Settings". |
 
 - If the user refuses after Connect, do not show another window. The menu item is there.
 - Address for the settings page: `x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.agentterminal.app`. Tested in 3.1: the address opens System Settings. Apple does not document it, so if it fails, open the System Settings app.
@@ -580,7 +580,7 @@ Note for the "exit" row: tab 1 gets the focus when tab 2 ends, but you have not 
 - [ ] The app never comes to the front and the keyboard never moves because of an alert
 - [ ] Logs contain no title, body, command or message
 - [ ] Without permission everything else still works
-- [ ] macOS never asks at the first start
+- [ ] At the start, the app asks only if Claude is already connected and you never decided
 
 **Do not:** add buttons, badges on the Dock icon or time-sensitive alerts; play sounds yourself; show our own popup if notifications are refused; ask for permission in a loop; add a delay before alerts.
 

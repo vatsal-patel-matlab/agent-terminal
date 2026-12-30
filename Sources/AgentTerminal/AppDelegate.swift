@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuTarget: AppMenuTarget?
     private var hookServer: HookServer?
     private var claudeConnection: ClaudeConnection?
+    private var alerts: AlertController?
+    private var menuBarItem: MenuBarItem?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -44,9 +46,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let workspace = WorkspaceController(store: store, socketPath: hookServer.socketPath)
         self.workspace = workspace
         workspace.attach(to: window)
+        connectAlerts(store: store, workspace: workspace)
 
         let claudeConnection = ClaudeConnection()
         self.claudeConnection = claudeConnection
+        claudeConnection.onConnected = { Task { await AlertPermission.askIfUndecided() } }
+        claudeConnection.checkAtStart()
         let menuTarget = AppMenuTarget(workspace: workspace, claudeConnection: claudeConnection)
         self.menuTarget = menuTarget
         AppMenu.install(workspace: workspace, menuTarget: menuTarget)
@@ -54,12 +59,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         workspace.bootstrapIfNeeded()
     }
 
+    @MainActor
+    private func connectAlerts(store: AgentStore, workspace: WorkspaceController) {
+        let place: (PaneID) -> String = { [weak workspace] in workspace?.place(of: $0) ?? "" }
+        let open: (PaneID?) -> Void = { [weak self] in self?.openPane($0) }
+        let alerts = AlertController(
+            isOnScreen: { [weak workspace] in workspace?.isOnScreen($0) ?? false }, placeOf: place, onOpen: open
+        )
+        let menuBarItem = MenuBarItem(store: store, placeOf: place, onOpen: open)
+        store.onChange = { [weak workspace, weak alerts, weak menuBarItem] change in
+            workspace?.refreshUI()
+            alerts?.handle(change)
+            menuBarItem?.refresh()
+        }
+        workspace.onLookedAt = { [weak alerts] in alerts?.remove($0) }
+        self.alerts = alerts
+        self.menuBarItem = menuBarItem
+    }
+
+    /// The one way to a pane from outside the window: notifications and the menu bar.
+    @MainActor
+    private func openPane(_ pane: PaneID?) {
+        if let pane {
+            workspace?.openPane(pane)
+        }
+        showMainWindow()
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
         showMainWindow()
-        workspace?.noteAppBecameActive()
+        workspace?.noteWindowSeen()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        alerts?.removeAll()
         hookServer?.stop()
     }
 
@@ -105,11 +138,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension AppDelegate: NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard let workspace else { return true }
-        if workspace.anyRunningCommand() {
-            return CloseConfirmation.confirmClose(message: "Quit Agent Terminal?")
-        }
-        workspace.terminateAll()
-        return true
+        // Quitting asks once if something is running.
+        NSApp.terminate(nil)
+        return false
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        workspace?.noteWindowSeen()
     }
 }

@@ -6,7 +6,7 @@ import Testing
     var reader = HookRequestReader()
     let body = #"{"session_id":"s","hook_event_name":"Stop"}"#
     let result = reader.append(httpRequest(body: body, pane: "pane-1"))
-    guard case .complete(let paneID, let data) = result else {
+    guard case .complete(let paneID, let data, _) = result else {
         Issue.record("expected complete, got \(result)")
         return
     }
@@ -24,7 +24,7 @@ import Testing
         if case .complete = result { break }
         if case .bad = result { break }
     }
-    guard case .complete(let paneID, let received) = result else {
+    guard case .complete(let paneID, let received, _) = result else {
         Issue.record("expected complete, got \(result)")
         return
     }
@@ -41,7 +41,7 @@ import Testing
     var reader = HookRequestReader()
     #expect(reader.append(Data(data.prefix(splitAt))) == .needMore)
     let result = reader.append(Data(data.dropFirst(splitAt)))
-    guard case .complete(_, let received) = result else {
+    guard case .complete(_, let received, _) = result else {
         Issue.record("expected complete, got \(result)")
         return
     }
@@ -113,7 +113,7 @@ import Testing
     var data = httpRequest(body: body, pane: "pane-4")
     data.append(contentsOf: Data("TRAILING".utf8))
     var reader = HookRequestReader()
-    guard case .complete(let paneID, let received) = reader.append(data) else {
+    guard case .complete(let paneID, let received, _) = reader.append(data) else {
         Issue.record("expected complete")
         return
     }
@@ -127,7 +127,7 @@ import Testing
         "x-agent-tab": "Pane-X",
         "content-length": "2",
     ], body: "{}"))
-    guard case .complete(let paneID, _) = result else {
+    guard case .complete(let paneID, _, _) = result else {
         Issue.record("expected complete, got \(result)")
         return
     }
@@ -162,4 +162,13 @@ private func status(of data: Data) -> Int? {
         return status
     }
     return nil
+}
+
+@Test(arguments: [("1", true), ("0", false), ("true", false), ("11", false), ("", false), (nil, false)])
+func onlyTheExactHeaderMeansCanAnswer(value: String?, expected: Bool) {
+    var headers = ["X-Agent-Tab": "pane", "Content-Length": "2"]
+    headers["X-Agent-Can-Answer"] = value
+    var reader = HookRequestReader()
+    #expect(reader.append(request(headers: headers, body: "{}"))
+        == .complete(paneID: "pane", body: Data("{}".utf8), canAnswer: expected))
 }

@@ -3,7 +3,7 @@ import Foundation
 public struct HookRequestReader {
     public enum Result: Equatable, Sendable {
         case needMore
-        case complete(paneID: String, body: Data)
+        case complete(paneID: String, body: Data, canAnswer: Bool)
         case bad(status: Int)
     }
 
@@ -51,6 +51,7 @@ public struct HookRequestReader {
 
         var contentLength: Int?
         var paneID: String?
+        var canAnswer = false
         for line in lines.dropFirst() {
             guard let colon = line.firstIndex(of: ":") else {
                 continue
@@ -72,6 +73,9 @@ public struct HookRequestReader {
             if name == AgentTerminalHook.paneHeader.lowercased() {
                 paneID = value
             }
+            if name == AgentTerminalHook.canAnswerHeader.lowercased() {
+                canAnswer = value == "1"
+            }
         }
         guard let length = contentLength else {
             return .bad(status: 400)
@@ -89,7 +93,7 @@ public struct HookRequestReader {
         }
         let bodyEnd = buffer.index(bodyStart, offsetBy: length)
         let body = Data(buffer[bodyStart..<bodyEnd])
-        return .complete(paneID: paneID, body: body)
+        return .complete(paneID: paneID, body: body, canAnswer: canAnswer)
     }
 
     private func parseLength(_ value: String) -> Int? {

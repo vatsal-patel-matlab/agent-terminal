@@ -72,6 +72,17 @@ func readsEveryKnownEvent(sample: EventSample) throws {
     ])?.kind == .stop(hasBackgroundTasks: true))
 }
 
+@Test(arguments: [
+    (["shell"], false), (["monitor", "shell"], false), (["subagent"], true), (["something new"], true),
+    (["shell", "subagent"], true),
+])
+func onlyDevServersAndWatchersAreNotWork(types: [String], isWork: Bool) {
+    let event = parse([
+        "session_id": "abc123", "hook_event_name": "Stop", "background_tasks": types.map { ["type": $0] },
+    ])
+    #expect(event?.kind == .stop(hasBackgroundTasks: isWork))
+}
+
 @Test func emptyAgentIDMeansMainAgent() {
     let event = parse(["session_id": "abc123", "hook_event_name": "Stop", "agent_id": ""])
     #expect(event?.agentID == nil)
@@ -148,7 +159,7 @@ let knownEventSamples: [EventSample] = [
         """,
         sessionID: "abc123",
         agentID: nil,
-        kind: .stop(hasBackgroundTasks: true)
+        kind: .stop(hasBackgroundTasks: false)
     ),
     EventSample(
         json: """

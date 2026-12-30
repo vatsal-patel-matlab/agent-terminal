@@ -594,3 +594,27 @@ private func event(_ kind: HookEvent.Kind, session: String = "s1", agent: String
 private func kindLog(_ kind: HookEvent.Kind) -> String {
     HookEvent(sessionID: "s", agentID: nil, kind: kind).logName
 }
+
+@Test func twoWaitersNeedTwoAnswers() {
+    var pane = PaneAgent(status: .working, ownerSession: "s1")
+    _ = pane.apply(event: event(.permissionRequest(toolName: "Bash", permissionMode: nil), agent: "a1"))
+    _ = pane.apply(event: event(.preToolUse(toolName: "AskUserQuestion")))
+    #expect(pane.answered(by: "a2", stillWaiting: false) == .unchanged)
+    #expect(pane.answered(by: nil, stillWaiting: true) == .unchanged)
+    #expect(pane.status == .askingQuestion)
+    _ = pane.answered(by: nil, stillWaiting: false)
+    #expect(pane.status == .waitingPermission)
+    _ = pane.answered(by: "a1", stillWaiting: false)
+    #expect(pane.status == .working)
+}
+
+@Test func aToolOfOneAgentDoesNotHideTheOtherWait() {
+    var pane = PaneAgent(status: .working, ownerSession: "s1")
+    for agent in ["a1", "a2"] {
+        _ = pane.apply(event: event(.permissionRequest(toolName: "Bash", permissionMode: nil), agent: agent))
+    }
+    _ = pane.apply(event: event(.postToolUse, agent: "a1"))
+    #expect(pane.status == .waitingPermission)
+    _ = pane.apply(event: event(.postToolUse, agent: "a2"))
+    #expect(pane.status == .working)
+}

@@ -7,6 +7,8 @@ final class WorkspaceController: NSObject {
     private var model = WorkspaceModel()
     private var sessions: [PaneID: TerminalPaneSession] = [:]
     private var keyboardPane: PaneID?
+    /// Called with the panes the user can see now.
+    var onLookedAt: (([PaneID]) -> Void)?
     private let store: AgentStore
     private let socketPath: String?
 
@@ -26,9 +28,6 @@ final class WorkspaceController: NSObject {
         super.init()
         tabStrip.delegate = self
         paneLayout.delegate = self
-        store.onChange = { [weak self] _ in
-            self?.refreshUI()
-        }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleKeyDown(event)
             return event
@@ -67,7 +66,7 @@ final class WorkspaceController: NSObject {
         refreshAfterUserFocus()
     }
 
-    private func refreshUI() {
+    func refreshUI() {
         let visible = model.selectedGroup.paneIDs()
         tabStrip.reload(groups: model.groups.map { group in
             group.paneIDs().map { pane in
@@ -144,12 +143,44 @@ final class WorkspaceController: NSObject {
         refreshAfterUserFocus()
     }
 
-    func noteAppBecameActive() {
+    /// For clicks from outside the window. The pane may be closed by now.
+    func openPane(_ pane: PaneID) {
+        guard sessions[pane] != nil else {
+            Log.app.debug("open pane ignored pane=\(pane, privacy: .public) reason=not open")
+            return
+        }
+        focusPane(pane)
+    }
+
+    func focusNextWaitingAgent() {
+        guard let pane = AgentOverview(store.summaries).next(after: model.focusedPane) else { return }
+        focusPane(pane)
+    }
+
+    func isOnScreen(_ pane: PaneID) -> Bool {
+        isWindowSeen && model.selectedGroup.paneIDs().contains(pane)
+    }
+
+    private var isWindowSeen: Bool {
+        NSApp.isActive && window?.occlusionState.contains(.visible) == true
+    }
+
+    func place(of pane: PaneID) -> String {
+        AlertText.place(
+            folder: sessions[pane]?.currentWorkingDirectory() ?? "", home: homeDirectory, tab: model.title(of: pane)
+        )
+    }
+
+    func noteWindowSeen() {
         refreshAfterUserFocus()
     }
 
+    /// Focus can also move while the user is in another app. Then nothing was looked at.
     private func refreshAfterUserFocus() {
-        store.handleViewed(pane: model.focusedPane)
+        if isWindowSeen {
+            store.handleViewed(pane: model.focusedPane)
+            onLookedAt?(model.selectedGroup.paneIDs())
+        }
         refreshUI()
     }
 

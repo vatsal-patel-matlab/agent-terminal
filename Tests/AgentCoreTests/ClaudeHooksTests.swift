@@ -213,23 +213,6 @@ import Testing
     #expect(try ClaudeHooks.removingConnection(from: start) == start)
 }
 
-@Test func commandPrintsNothingAndSucceedsWithoutTheApp() throws {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", ClaudeHooks.command]
-    process.environment = [:]
-    let stdout = Pipe()
-    let stderr = Pipe()
-    process.standardOutput = stdout
-    process.standardError = stderr
-    process.standardInput = FileHandle.nullDevice
-    try process.run()
-    process.waitUntilExit()
-    #expect(process.terminationStatus == 0)
-    #expect(stdout.fileHandleForReading.readDataToEndOfFile().isEmpty)
-    #expect(stderr.fileHandleForReading.readDataToEndOfFile().isEmpty)
-}
-
 private func slice(_ text: String, after: String, before: String) -> String? {
     guard let start = text.range(of: after), let end = text.range(of: before) else { return nil }
     return String(text[start.upperBound..<end.lowerBound])

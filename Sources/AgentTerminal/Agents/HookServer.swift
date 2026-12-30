@@ -184,7 +184,7 @@ private final class HookConnection {
         switch result {
         case .needMore:
             receive()
-        case .complete(let paneID, let body):
+        case .complete(let paneID, let body, _):
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 MainActor.assumeIsolated {
