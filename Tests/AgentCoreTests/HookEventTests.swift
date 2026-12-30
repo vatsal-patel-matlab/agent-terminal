@@ -11,6 +11,24 @@ func readsEveryKnownEvent(sample: EventSample) throws {
     #expect(event.kind == sample.kind)
 }
 
+@Test func promptAndLastMessageArePassedOnOnce() throws {
+    let prompt = try #require(parse([
+        "session_id": "abc123",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Write a function",
+    ]))
+    #expect(prompt.promptText == "Write a function")
+    #expect(prompt.lastMessage == nil)
+
+    let stop = try #require(parse([
+        "session_id": "abc123",
+        "hook_event_name": "Stop",
+        "last_assistant_message": "Shall I continue?",
+    ]))
+    #expect(stop.lastMessage == "Shall I continue?")
+    #expect(stop.promptText == nil)
+}
+
 @Test func unknownEventIsNotAnError() throws {
     let data = try json(["session_id": "abc123", "hook_event_name": "Banana"])
     let event = try #require(HookEvent.parse(data))

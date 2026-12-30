@@ -10,6 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var claudeConnection: ClaudeConnection?
     private var alerts: AlertController?
     private var menuBarItem: MenuBarItem?
+    private var requests: RequestController?
+    private var inbox: InboxPanel?
+    private var store: AgentStore?
+    private var pendingChange: StatusChange?
+    private var handlingHook = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -39,42 +44,125 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showMainWindow()
 
         let store = AgentStore()
-        let hookServer = HookServer(store: store)
+        self.store = store
+        let hookServer = HookServer()
         hookServer.start()
         self.hookServer = hookServer
 
         let workspace = WorkspaceController(store: store, socketPath: hookServer.socketPath)
         self.workspace = workspace
         workspace.attach(to: window)
-        connectAlerts(store: store, workspace: workspace)
+        connectInbox(store: store, workspace: workspace, hookServer: hookServer)
 
         let claudeConnection = ClaudeConnection()
         self.claudeConnection = claudeConnection
         claudeConnection.onConnected = { Task { await AlertPermission.askIfUndecided() } }
         claudeConnection.checkAtStart()
-        let menuTarget = AppMenuTarget(workspace: workspace, claudeConnection: claudeConnection)
+        guard let inbox else { return }
+        let menuTarget = AppMenuTarget(workspace: workspace, claudeConnection: claudeConnection, inbox: inbox)
         self.menuTarget = menuTarget
-        AppMenu.install(workspace: workspace, menuTarget: menuTarget)
+        AppMenu.install(menuTarget: menuTarget)
 
         workspace.bootstrapIfNeeded()
     }
 
     @MainActor
-    private func connectAlerts(store: AgentStore, workspace: WorkspaceController) {
+    private func connectInbox(store: AgentStore, workspace: WorkspaceController, hookServer: HookServer) {
         let place: (PaneID) -> String = { [weak workspace] in workspace?.place(of: $0) ?? "" }
         let open: (PaneID?) -> Void = { [weak self] in self?.openPane($0) }
-        let alerts = AlertController(
-            isOnScreen: { [weak workspace] in workspace?.isOnScreen($0) ?? false }, placeOf: place, onOpen: open
+        let requests = RequestController(
+            store: store, isOnScreen: { [weak workspace] in workspace?.isOnScreen($0) ?? false }
         )
-        let menuBarItem = MenuBarItem(store: store, placeOf: place, onOpen: open)
-        store.onChange = { [weak workspace, weak alerts, weak menuBarItem] change in
+        let inbox = InboxPanel(
+            requests: requests, store: store, placeOf: place,
+            folderOf: { [weak workspace] in workspace?.folder(of: $0) ?? "" },
+            onOpen: { [weak self] pane in self?.openPane(pane) }
+        )
+        let alerts = AlertController(
+            isOnScreen: { [weak workspace] in workspace?.isOnScreen($0) ?? false },
+            placeOf: place,
+            heldOf: { [weak requests] in requests?.oldest(in: $0) },
+            onOpen: open,
+            onReview: { [weak self] id in self?.review(id) },
+            onAnswer: { [weak self] id, decision in
+                self?.answerFromAlert(id, decision) ?? .noLongerWaiting
+            },
+            onReply: { [weak workspace] pane, text in workspace?.sendPrompt(text, to: pane) }
+        )
+        let menuBarItem = MenuBarItem(
+            store: store, placeOf: place, onOpen: open, onInbox: { [weak inbox] in inbox?.toggle() }
+        )
+        store.onChange = { [weak self, weak workspace, weak menuBarItem, weak alerts] change in
+            self?.pendingChange = change
             workspace?.refreshUI()
-            alerts?.handle(change)
             menuBarItem?.refresh()
+            if self?.handlingHook != true {
+                alerts?.handle(change)
+            }
         }
-        workspace.onLookedAt = { [weak alerts] in alerts?.remove($0) }
+        workspace.onLookedAt = { [weak alerts, weak requests] panes in
+            requests?.release(panes)
+            alerts?.remove(panes)
+        }
+        workspace.queue.onChange = { [weak workspace] in workspace?.refreshUI() }
+        workspace.queue.onPaused = { [weak workspace, weak alerts, weak store] pane, reason in
+            guard let workspace, let store else { return }
+            if QueueAlert.showsPausedAlert(
+                reason: reason, status: store.status(of: pane), isOnScreen: workspace.isOnScreen(pane)
+            ) {
+                alerts?.showQueuePaused(pane: pane, reason: reason)
+            }
+        }
+        workspace.onPaneClosed = { [weak requests, weak workspace] pane in
+            requests?.paneClosed(pane)
+            workspace?.queue.paneClosed(pane)
+        }
+        hookServer.onRequest = { [weak self, weak requests, weak alerts, weak store, weak workspace] paneID, body, canAnswer, reply in
+            self?.pendingChange = nil
+            self?.handlingHook = true
+            let event = requests?.handle(paneIDText: paneID, body: body, canAnswer: canAnswer, reply: reply)
+            if let pane = PaneID(uuidString: paneID), let event {
+                workspace?.queue.handle(pane: pane, event: event)
+            }
+            self?.handlingHook = false
+            if let change = self?.pendingChange {
+                if change.to == .done, workspace?.queue.holdsDoneAlert(for: change.pane) == true {
+                    Log.alerts.debug("alert skipped pane=\(change.pane, privacy: .public) reason=queue may send")
+                } else {
+                    alerts?.handle(change)
+                }
+            } else if let pane = PaneID(uuidString: paneID), let store, requests?.oldest(in: pane) != nil {
+                alerts?.showNext(in: pane, status: store.status(of: pane), text: nil)
+            }
+        }
+        self.requests = requests
+        self.inbox = inbox
         self.alerts = alerts
         self.menuBarItem = menuBarItem
+    }
+
+    @MainActor
+    private func review(_ id: HeldRequest.ID) {
+        let pane = requests?.request(id)?.pane
+        showMainWindow()
+        workspace?.noteWindowSeen()
+        if requests?.request(id) != nil {
+            inbox?.show(selecting: id)
+        } else if let pane {
+            openPane(pane)
+        }
+    }
+
+    @MainActor
+    private func answerFromAlert(_ id: HeldRequest.ID, _ decision: RequestController.Decision) -> RequestController.AnswerResult {
+        let pane = requests?.request(id)?.pane
+        let result = requests?.answer(id, decision) ?? .noLongerWaiting
+        if result == .noLongerWaiting {
+            openPane(pane)
+        } else if let pane, workspace?.isOnScreen(pane) == false, let store {
+            alerts?.showNext(in: pane, status: store.status(of: pane), text: nil)
+        }
+        return result
     }
 
     /// The one way to a pane from outside the window: notifications and the menu bar.
@@ -92,6 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        requests?.releaseAll()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         alerts?.removeAll()
         hookServer?.stop()
     }
@@ -124,15 +214,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let workspace else { return .terminateNow }
-        if workspace.anyRunningCommand() {
-            if CloseConfirmation.confirmClose(message: "Quit Agent Terminal?") {
-                workspace.terminateAll()
-                return .terminateNow
-            }
-            return .terminateCancel
+        if workspace.confirmQuit() {
+            workspace.terminateAll()
+            return .terminateNow
         }
-        workspace.terminateAll()
-        return .terminateNow
+        return .terminateCancel
     }
 }
 

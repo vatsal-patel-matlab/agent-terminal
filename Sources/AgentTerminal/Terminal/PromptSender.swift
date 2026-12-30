@@ -1,0 +1,27 @@
+import AppKit
+import SwiftTerm
+
+/// Pastes one prompt as a block, then sends Return. The only place that writes a prompt into a pane.
+enum PromptSender {
+    static let returnDelay: TimeInterval = 0.1
+
+    static func send(_ text: String, to view: AgentTerminalView) {
+        var bytes = EscapeSequences.bracketedPasteStart
+        bytes.append(contentsOf: text.utf8)
+        bytes.append(contentsOf: EscapeSequences.bracketedPasteEnd)
+        view.send(data: bytes[...])
+        DispatchQueue.main.asyncAfter(deadline: .now() + returnDelay) {
+            view.send(data: [0x0d][...])
+        }
+    }
+}
+
+enum PromptProblem {
+    static func show(reason: String, text: String) {
+        let alert = NSAlert()
+        alert.messageText = reason
+        alert.informativeText = text
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+}

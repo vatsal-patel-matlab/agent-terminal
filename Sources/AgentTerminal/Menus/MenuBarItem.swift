@@ -8,12 +8,17 @@ final class MenuBarItem: NSObject {
     private let store: AgentStore
     private let placeOf: (PaneID) -> String
     private let onOpen: (PaneID?) -> Void
+    private let onInbox: () -> Void
     private var shown: [AgentOverview.Counter]?
 
-    init(store: AgentStore, placeOf: @escaping (PaneID) -> String, onOpen: @escaping (PaneID?) -> Void) {
+    init(
+        store: AgentStore, placeOf: @escaping (PaneID) -> String, onOpen: @escaping (PaneID?) -> Void,
+        onInbox: @escaping () -> Void
+    ) {
         self.store = store
         self.placeOf = placeOf
         self.onOpen = onOpen
+        self.onInbox = onInbox
         super.init()
         let menu = NSMenu()
         menu.delegate = self
@@ -34,6 +39,10 @@ final class MenuBarItem: NSObject {
     @objc private func openAgent(_ sender: NSMenuItem) {
         onOpen(sender.representedObject as? PaneID)
     }
+
+    @objc private func openInbox(_ sender: Any?) {
+        onInbox()
+    }
 }
 
 extension MenuBarItem: NSMenuDelegate {
@@ -51,6 +60,9 @@ extension MenuBarItem: NSMenuDelegate {
             menu.addItem(entry)
         }
         menu.addItem(.separator())
+        let inbox = NSMenuItem(title: "Open Inbox", action: #selector(openInbox(_:)), keyEquivalent: "")
+        inbox.target = self
+        menu.addItem(inbox)
         menu.addItem(makeItem("Open Agent Terminal"))
     }
 

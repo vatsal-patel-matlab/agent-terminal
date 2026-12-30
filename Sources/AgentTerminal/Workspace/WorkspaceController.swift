@@ -4,17 +4,23 @@ import AppKit
 /// Connects the workspace rules to the views and the running shells.
 @MainActor
 final class WorkspaceController: NSObject {
-    private var model = WorkspaceModel()
-    private var sessions: [PaneID: TerminalPaneSession] = [:]
+    var model = WorkspaceModel()
+    var sessions: [PaneID: TerminalPaneSession] = [:]
     private var keyboardPane: PaneID?
     /// Called with the panes the user can see now.
     var onLookedAt: (([PaneID]) -> Void)?
-    private let store: AgentStore
+    var onPaneClosed: ((PaneID) -> Void)?
+    let store: AgentStore
     private let socketPath: String?
+    private(set) lazy var queue = QueueController(workspace: self)
+    var expandedQueues: Set<PaneID> = []
+    var composerPane: PaneID?
+    var composerDrafts: [PaneID: String] = [:]
+    var editingPrompt: (pane: PaneID, id: UUID)?
 
     private let tabStrip = TabStripView()
-    private let paneLayout = PaneLayoutView()
-    private weak var window: NSWindow?
+    let paneLayout = PaneLayoutView()
+    weak var window: NSWindow?
     private var didBootstrap = false
     private var keyMonitor: Any?
 
@@ -75,7 +81,9 @@ final class WorkspaceController: NSObject {
                     title: model.title(of: pane),
                     isFocused: pane == model.focusedPane,
                     isVisible: visible.contains(pane),
-                    status: store.status(of: pane)
+                    status: store.status(of: pane),
+                    queueCount: queue.queue(of: pane).items.count,
+                    queuePaused: queue.queue(of: pane).isPaused
                 )
             }
         })
@@ -115,15 +123,12 @@ final class WorkspaceController: NSObject {
         closeTab(model.focusedPane)
     }
 
-    private func closeTab(_ pane: PaneID) {
-        if sessions[pane]?.hasRunningCommand() == true,
-           !CloseConfirmation.confirmClose(message: "Close \"\(model.title(of: pane))\"?") {
-            return
-        }
+    func closeTab(_ pane: PaneID) {
+        if !confirmClose(pane) { return }
         removePane(pane)
     }
 
-    private func removePane(_ pane: PaneID) {
+    func removePane(_ pane: PaneID) {
         endSession(pane)
         model.close(pane)
         if sessions[model.focusedPane] == nil {
@@ -138,7 +143,7 @@ final class WorkspaceController: NSObject {
         focusPane(tabs[index])
     }
 
-    private func focusPane(_ pane: PaneID) {
+    func focusPane(_ pane: PaneID) {
         model.focus(pane)
         refreshAfterUserFocus()
     }
@@ -216,9 +221,51 @@ final class WorkspaceController: NSObject {
 
     private func endSession(_ pane: PaneID) {
         guard let session = sessions.removeValue(forKey: pane) else { return }
+        onPaneClosed?(pane)
         store.remove(pane: pane)
         session.terminateShell()
         Log.app.info("pane closed pane=\(pane, privacy: .public)")
+    }
+
+    func promptSituation(of pane: PaneID) -> PromptRule.Situation {
+        let session = sessions[pane]
+        return PromptRule.Situation(
+            paneOpen: session != nil,
+            status: store.status(of: pane),
+            hasRunningCommand: session?.hasRunningCommand() ?? false,
+            bracketedPaste: session?.bracketedPasteMode ?? false,
+            hasUnsentText: store.hasUnsentText(in: pane)
+        )
+    }
+
+    /// Used by the queue. It never shows a window and never sends twice.
+    func trySendPrompt(_ text: String, to pane: PaneID) -> Bool {
+        let situation = promptSituation(of: pane)
+        guard PromptRule.maySend(text, in: situation), let session = sessions[pane] else { return false }
+        PromptSender.send(PromptRule.cleaned(text), to: session.terminalView)
+        return true
+    }
+
+    func sendPrompt(_ text: String, to pane: PaneID) {
+        let situation = promptSituation(of: pane)
+        if trySendPrompt(text, to: pane) {
+            return
+        }
+        if sessions[pane] != nil {
+            openPane(pane)
+        } else {
+            showMainWindow()
+        }
+        PromptProblem.show(reason: PromptRule.reason(text, in: situation) ?? "Claude is not ready for a prompt.", text: text)
+    }
+
+    func folder(of pane: PaneID) -> String {
+        sessions[pane]?.currentWorkingDirectory() ?? ""
+    }
+
+    func showMainWindow() {
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func directoryForNewPane() -> String {
@@ -238,6 +285,7 @@ final class WorkspaceController: NSObject {
     }
 
     private func handleKeyDown(_ event: NSEvent) {
+        if handleQueueKey(event) { return }
         guard event.window === window,
               let session = focusedSession(),
               window?.firstResponder === session.terminalView,
@@ -252,102 +300,3 @@ final class WorkspaceController: NSObject {
     }
 }
 
-extension WorkspaceController: TabStripViewDelegate {
-    func tabStripView(_ view: TabStripView, didSelect paneID: PaneID) {
-        focusPane(paneID)
-    }
-
-    func tabStripView(_ view: TabStripView, didRequestClose paneID: PaneID) {
-        closeTab(paneID)
-    }
-
-    func tabStripView(_ view: TabStripView, didRename paneID: PaneID, title: String) {
-        model.rename(paneID, to: title)
-        refreshUI()
-    }
-
-    func tabStripView(_ view: TabStripView, didDrag paneID: PaneID, over location: TabDragLocation) {
-        if case .outside = location {
-            showAnotherTabIfAlone(paneID)
-        }
-        paneLayout.showDropHighlight(dropTarget(for: paneID, at: location))
-    }
-
-    func tabStripView(_ view: TabStripView, didDrop paneID: PaneID, at location: TabDragLocation) {
-        paneLayout.showDropHighlight(nil)
-        if case .gap(let gap) = location {
-            model.moveTab(paneID, toGap: gap)
-        } else if let target = dropTarget(for: paneID, at: location) {
-            model.move(paneID, beside: target.paneID, edge: target.edge)
-        }
-        focusPane(paneID)
-    }
-
-    private func dropTarget(for paneID: PaneID, at location: TabDragLocation) -> PaneDropTarget? {
-        guard case .outside(let point) = location,
-              let target = paneLayout.dropTarget(at: point), target.paneID != paneID
-        else { return nil }
-        return target
-    }
-
-    /// Dragging the tab you are looking at needs another tab on screen to drop it beside.
-    private func showAnotherTabIfAlone(_ paneID: PaneID) {
-        guard model.selectedGroup.paneIDs() == [paneID], model.groups.count > 1 else { return }
-        let index = model.selectedGroupIndex
-        focusPane(model.groups[index > 0 ? index - 1 : 1].focusedPaneID)
-    }
-
-    func tabStripViewDidRequestNewTab(_ view: TabStripView) {
-        newTab()
-    }
-
-    func tabStripViewDidRequestSplitRight(_ view: TabStripView) {
-        splitRight()
-    }
-
-    func tabStripViewDidRequestSplitDown(_ view: TabStripView) {
-        splitDown()
-    }
-}
-
-extension WorkspaceController: PaneLayoutViewDelegate {
-    func paneLayoutView(_ view: PaneLayoutView, didSelect paneID: PaneID) {
-        focusPane(paneID)
-    }
-
-    func paneLayoutView(_ view: PaneLayoutView, didRequestClose paneID: PaneID) {
-        closeTab(paneID)
-    }
-
-    func paneLayoutView(_ view: PaneLayoutView, titleOf paneID: PaneID) -> String {
-        model.title(of: paneID)
-    }
-
-    func paneLayoutView(_ view: PaneLayoutView, statusOf paneID: PaneID) -> AgentStatus {
-        store.status(of: paneID)
-    }
-
-    func paneLayoutView(_ view: PaneLayoutView, sessionFor paneID: PaneID) -> TerminalPaneSession? {
-        sessions[paneID]
-    }
-
-    func paneLayoutView(_ view: PaneLayoutView, didResizeSplitBefore paneID: PaneID, ratio: Double) {
-        model.updateRatio(splitBefore: paneID, ratio: ratio)
-    }
-}
-
-extension WorkspaceController: TerminalPaneSessionDelegate {
-    func terminalSessionDidExit(_ session: TerminalPaneSession) {
-        guard sessions[session.paneID] === session else { return }
-        removePane(session.paneID)
-    }
-
-    func terminalSessionWasClicked(_ session: TerminalPaneSession) {
-        focusPane(session.paneID)
-    }
-
-    func terminalSessionTitleDidChange(_ session: TerminalPaneSession, title: String) {
-        model.rename(session.paneID, to: TerminalTitle.withoutActivitySymbol(title))
-        refreshUI()
-    }
-}

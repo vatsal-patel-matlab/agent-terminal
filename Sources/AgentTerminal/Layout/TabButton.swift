@@ -17,6 +17,7 @@ final class TabButton: HoverView {
 
     weak var delegate: TabButtonDelegate?
     private let label = NSTextField(labelWithString: "")
+    private let queueLabel = NSTextField(labelWithString: "")
     private let statusIcon = StatusIconView()
     private var item: TabItem?
     /// Kept from mouse down, because this view may show another tab before the drag ends.
@@ -33,7 +34,10 @@ final class TabButton: HoverView {
         label.font = .systemFont(ofSize: 12, weight: .medium)
         addSubview(statusIcon)
         addSubview(label)
+        addSubview(queueLabel)
         addSubview(closeButton)
+        queueLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        queueLabel.alignment = .right
         setAccessibilityElement(true)
         setAccessibilityRole(.radioButton)
     }
@@ -44,13 +48,18 @@ final class TabButton: HoverView {
         self.item = item
         label.stringValue = item.title
         statusIcon.update(item.status)
+        queueLabel.stringValue = item.queueCount > 0 ? "\(item.queueCount)" : ""
+        queueLabel.isHidden = item.queueCount == 0
+        queueLabel.textColor = item.queuePaused ? Theme.statusPermission : Theme.mutedText
+        var spoken = item.title
         if let statusText = item.status.displayText {
-            toolTip = "\(item.title): \(statusText)"
-            setAccessibilityLabel("\(item.title), \(statusText)")
-        } else {
-            toolTip = item.title
-            setAccessibilityLabel(item.title)
+            spoken += ", \(statusText)"
         }
+        if item.queueCount > 0 {
+            spoken += item.queuePaused ? ", queue paused" : ", \(item.queueCount) prompts queued"
+        }
+        toolTip = spoken
+        setAccessibilityLabel(spoken)
         setAccessibilityValue(item.isFocused)
         appearanceDidChange()
         if iconChanged {
@@ -89,10 +98,15 @@ final class TabButton: HoverView {
         )
         statusIcon.isHidden = !hasIcon
         let labelX: CGFloat = hasIcon ? 30 : 10
+        let queueWidth: CGFloat = queueLabel.isHidden ? 0 : 16
+        queueLabel.frame = NSRect(
+            x: closeButton.frame.minX - queueWidth - 2, y: (bounds.height - 16) / 2,
+            width: queueWidth, height: 16
+        )
         let labelHeight = label.intrinsicContentSize.height
         label.frame = NSRect(
             x: labelX, y: (bounds.height - labelHeight) / 2,
-            width: max(0, closeButton.frame.minX - labelX - 4), height: labelHeight
+            width: max(0, queueLabel.frame.minX - labelX - 4), height: labelHeight
         )
     }
 

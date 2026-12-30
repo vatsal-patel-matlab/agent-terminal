@@ -52,22 +52,32 @@ public final class AgentStore {
             .map { AgentSummary(pane: $0.key, status: $0.value.status, isUnread: $0.value.isUnread) }
     }
 
-    public func handleHook(paneIDText: String, body: Data) {
+    /// The event when this pane accepted it. Nil when the pane is closed or the event is not its agent's.
+    @discardableResult
+    public func handleHook(paneIDText: String, body: Data) -> HookEvent? {
         guard let pane = PaneID(uuidString: paneIDText) else {
             Log.status.debug("ignored reason=pane id is not a UUID")
-            return
+            return nil
         }
         guard agents[pane] != nil else {
             Log.status.debug("ignored pane=\(pane, privacy: .public) reason=not open")
-            return
+            return nil
         }
         guard let event = HookEvent.parse(body) else {
             Log.status.debug("ignored pane=\(pane, privacy: .public) reason=invalid event")
-            return
+            return nil
         }
+        var accepted = false
         apply(pane: pane, eventName: event.logName, text: event.alertText) { agent in
-            agent.apply(event: event)
+            let outcome = agent.apply(event: event)
+            if case .ignored(let reason) = outcome {
+                accepted = reason == "unknown event"
+            } else {
+                accepted = true
+            }
+            return outcome
         }
+        return accepted ? event : nil
     }
 
     public func handleKey(_ key: PaneKey, pane: PaneID) {
@@ -85,6 +95,26 @@ public final class AgentStore {
     public func handleProcessGone(pane: PaneID) {
         apply(pane: pane, eventName: "processGone") { agent in
             agent.agentProcessGone()
+        }
+    }
+
+    public func handlePaste(pane: PaneID) {
+        guard var agent = agents[pane] else { return }
+        agent.notePaste()
+        agents[pane] = agent
+    }
+
+    public func hasUnsentText(in pane: PaneID) -> Bool {
+        agents[pane]?.hasUnsentText ?? false
+    }
+
+    public func isOpen(_ pane: PaneID) -> Bool {
+        agents[pane] != nil
+    }
+
+    public func handleAnswered(pane: PaneID, agentID: String?, stillWaiting: Bool) {
+        apply(pane: pane, eventName: "answered") { agent in
+            agent.answered(by: agentID, stillWaiting: stillWaiting)
         }
     }
 

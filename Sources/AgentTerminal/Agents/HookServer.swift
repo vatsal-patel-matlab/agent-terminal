@@ -3,17 +3,48 @@ import Darwin
 import Foundation
 import Network
 
+/// Sends a hook reply once. A second call does nothing.
+final class HookReply: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sent = false
+    private var held = false
+    private let sendBody: (Data) -> Void
+    var onClosed: (() -> Void)?
+    var onExpired: (() -> Void)?
+
+    init(sendBody: @escaping (Data) -> Void) {
+        self.sendBody = sendBody
+    }
+
+    var isHeld: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return held
+    }
+
+    func hold() {
+        lock.lock()
+        held = true
+        lock.unlock()
+    }
+
+    func send(_ body: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !sent else { return }
+        sent = true
+        sendBody(body)
+    }
+}
+
 final class HookServer {
-    private let store: AgentStore
+    /// Called on the main thread with a complete request.
+    var onRequest: ((String, Data, Bool, HookReply) -> Void)?
     private let queue = DispatchQueue(label: "dev.agentterminal.hooks")
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: HookConnection] = [:]
     private var createdSocket = false
     private(set) var socketPath: String?
-
-    init(store: AgentStore) {
-        self.store = store
-    }
 
     func start() {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -88,7 +119,7 @@ final class HookServer {
     }
 
     private func accept(_ connection: NWConnection) {
-        let hook = HookConnection(connection: connection, store: store, queue: queue) { [weak self] hook in
+        let hook = HookConnection(connection: connection, queue: queue, server: self) { [weak self] hook in
             self?.connections[ObjectIdentifier(hook)] = nil
         }
         connections[ObjectIdentifier(hook)] = hook
@@ -126,22 +157,27 @@ final class HookServer {
 }
 
 private final class HookConnection {
+    /// The app lets go before Claude's hook timeout.
+    static let holdSeconds: TimeInterval = 580
+
     private let connection: NWConnection
-    private let store: AgentStore
     private let queue: DispatchQueue
+    private weak var server: HookServer?
     private let onClose: (HookConnection) -> Void
     private var reader = HookRequestReader()
     private var finished = false
+    private var holding = false
+    private var reply: HookReply?
 
     init(
         connection: NWConnection,
-        store: AgentStore,
         queue: DispatchQueue,
+        server: HookServer,
         onClose: @escaping (HookConnection) -> Void
     ) {
         self.connection = connection
-        self.store = store
         self.queue = queue
+        self.server = server
         self.onClose = onClose
     }
 
@@ -149,7 +185,7 @@ private final class HookConnection {
         connection.start(queue: queue)
         receive()
         queue.asyncAfter(deadline: .now() + 5) { [weak self] in
-            guard let self, !self.finished else { return }
+            guard let self, !self.finished, !self.holding else { return }
             Log.hooks.debug("connection timed out")
             self.close()
         }
@@ -159,6 +195,11 @@ private final class HookConnection {
         guard !finished else { return }
         finished = true
         connection.cancel()
+        if holding {
+            DispatchQueue.main.async { [reply] in
+                reply?.onClosed?()
+            }
+        }
         onClose(self)
     }
 
@@ -168,6 +209,14 @@ private final class HookConnection {
             if let error {
                 Log.hooks.error("connection read failed \(String(describing: error), privacy: .public)")
                 self.close()
+                return
+            }
+            if self.holding {
+                if isComplete || data == nil || data?.isEmpty == true {
+                    self.close()
+                } else {
+                    self.receive()
+                }
                 return
             }
             if let data, !data.isEmpty {
@@ -184,22 +233,44 @@ private final class HookConnection {
         switch result {
         case .needMore:
             receive()
-        case .complete(let paneID, let body, _):
+        case .complete(let paneID, let body, let canAnswer):
+            let reply = HookReply { [weak self] body in
+                self?.queue.async { self?.write(status: 200, body: body) }
+            }
+            self.reply = reply
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 MainActor.assumeIsolated {
-                    self.store.handleHook(paneIDText: paneID, body: body)
+                    self.server?.onRequest?(paneID, body, canAnswer, reply)
+                    if !reply.isHeld {
+                        reply.send(Data())
+                    }
                 }
                 self.queue.async {
-                    self.reply(status: 200)
+                    if reply.isHeld {
+                        self.beginHold(reply)
+                    }
                 }
             }
         case .bad(let status):
-            reply(status: status)
+            write(status: status, body: Data())
         }
     }
 
-    private func reply(status: Int) {
+    private func beginHold(_ reply: HookReply) {
+        guard !finished else { return }
+        holding = true
+        receive()
+        queue.asyncAfter(deadline: .now() + Self.holdSeconds) { [weak self] in
+            guard let self, !self.finished, self.holding else { return }
+            reply.send(Data())
+            DispatchQueue.main.async {
+                reply.onExpired?()
+            }
+        }
+    }
+
+    private func write(status: Int, body: Data) {
         guard !finished else { return }
         let reason: String
         switch status {
@@ -207,8 +278,10 @@ private final class HookConnection {
         case 413: reason = "Payload Too Large"
         default: reason = "Bad Request"
         }
-        let text = "HTTP/1.1 \(status) \(reason)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        connection.send(content: Data(text.utf8), isComplete: true, completion: .contentProcessed { [weak self] _ in
+        let text = "HTTP/1.1 \(status) \(reason)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        var payload = Data(text.utf8)
+        payload.append(body)
+        connection.send(content: payload, isComplete: true, completion: .contentProcessed { [weak self] _ in
             self?.close()
         })
     }

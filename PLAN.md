@@ -2,7 +2,7 @@
 
 A Mac terminal for running several Claude Code agents at once. It tells you which agent needs you and lets you answer without hunting for the tab. "Agent Terminal" is a working name.
 
-Status on 2026-12-30: steps 1 to 3 are done. Step 4 is half done: the rules and the connection exist, but no inbox and no Allow or Deny buttons yet (see `STEP-4-PLAN.md`). Coding rules are in `AGENTS.md`.
+Status on 2026-12-30: steps 1 to 3 are done. Steps 4 and 5 are built and waiting for the hand tests (see `STEP-4-PLAN.md` and `STEP-5-PLAN.md`). Coding rules are in `AGENTS.md`.
 
 ## What is in version 1
 
@@ -324,6 +324,8 @@ Answer a question. Return the original `questions` unchanged; join several choic
 ---
 
 ### Step 5: Prompt queue
+
+Detailed plan: `STEP-5-PLAN.md`. If the two disagree, follow that file.
 
 **Goal:** line up the next tasks, and they run in order.
 

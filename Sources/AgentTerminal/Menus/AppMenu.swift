@@ -4,10 +4,12 @@ import AppKit
 final class AppMenuTarget: NSObject, NSMenuItemValidation {
     private let workspace: WorkspaceController
     private let claudeConnection: ClaudeConnection
+    private let inbox: InboxPanel
 
-    init(workspace: WorkspaceController, claudeConnection: ClaudeConnection) {
+    init(workspace: WorkspaceController, claudeConnection: ClaudeConnection, inbox: InboxPanel) {
         self.workspace = workspace
         self.claudeConnection = claudeConnection
+        self.inbox = inbox
         super.init()
     }
 
@@ -31,6 +33,8 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
     @objc func moveTabRight(_ sender: Any?) { workspace.moveTabRight() }
     @objc func selectTab(_ sender: NSMenuItem) { workspace.selectTab(index: sender.tag - 1) }
     @objc func nextWaitingAgent(_ sender: Any?) { workspace.focusNextWaitingAgent() }
+    @objc func showInbox(_ sender: Any?) { inbox.toggle() }
+    @objc func addToQueue(_ sender: Any?) { workspace.openQueueComposer() }
     @objc func showNotificationSettings(_ sender: Any?) { Task { await AlertPermission.presentFromMenu() } }
     @objc func connectClaude(_ sender: Any?) { claudeConnection.presentConnect() }
     @objc func disconnectClaude(_ sender: Any?) { claudeConnection.presentDisconnect() }
@@ -40,7 +44,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
 enum AppMenu {
     static let connectTitle = "Connect Claude Code…"
 
-    static func install(workspace: WorkspaceController, menuTarget: AppMenuTarget) {
+    static func install(menuTarget: AppMenuTarget) {
         let mainMenu = NSMenu()
         let appName = "Agent Terminal"
 
@@ -106,6 +110,8 @@ enum AppMenu {
         let menu = NSMenu(title: "View")
         item.submenu = menu
         menu.addItem(targetItem(menuTarget, title: "Next Waiting Agent", action: #selector(AppMenuTarget.nextWaitingAgent(_:)), key: "A", modifiers: [.command, .shift]))
+        menu.addItem(targetItem(menuTarget, title: "Inbox", action: #selector(AppMenuTarget.showInbox(_:)), key: "I", modifiers: [.command, .shift]))
+        menu.addItem(targetItem(menuTarget, title: "Add to Prompt Queue", action: #selector(AppMenuTarget.addToQueue(_:)), key: "\r", modifiers: [.command, .shift]))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Move Tab Left", action: #selector(AppMenuTarget.moveTabLeft(_:)), key: ""))
         menu.addItem(targetItem(menuTarget, title: "Move Tab Right", action: #selector(AppMenuTarget.moveTabRight(_:)), key: ""))

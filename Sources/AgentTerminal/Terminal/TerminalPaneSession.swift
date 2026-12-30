@@ -7,6 +7,7 @@ protocol TerminalPaneSessionDelegate: AnyObject {
     func terminalSessionDidExit(_ session: TerminalPaneSession)
     func terminalSessionWasClicked(_ session: TerminalPaneSession)
     func terminalSessionTitleDidChange(_ session: TerminalPaneSession, title: String)
+    func terminalSessionDidPaste(_ session: TerminalPaneSession)
 }
 
 @MainActor
@@ -30,6 +31,14 @@ final class TerminalPaneSession: NSObject, @preconcurrency LocalProcessTerminalV
             focus()
             delegate?.terminalSessionWasClicked(self)
         }
+        terminalView.onPaste = { [weak self] in
+            guard let self else { return }
+            delegate?.terminalSessionDidPaste(self)
+        }
+    }
+
+    var bracketedPasteMode: Bool {
+        terminalView.getTerminal().bracketedPasteMode
     }
 
     func startShell() {

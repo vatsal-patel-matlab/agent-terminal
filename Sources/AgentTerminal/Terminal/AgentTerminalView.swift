@@ -4,6 +4,7 @@ import SwiftTerm
 
 final class AgentTerminalView: LocalProcessTerminalView {
     var onMouseDown: (() -> Void)?
+    var onPaste: (() -> Void)?
 
     override init(frame: NSRect) {
         var options = TerminalOptions.default
@@ -47,6 +48,11 @@ final class AgentTerminalView: LocalProcessTerminalView {
     override func mouseDown(with event: NSEvent) {
         onMouseDown?()
         super.mouseDown(with: event)
+    }
+
+    override func paste(_ sender: Any) {
+        onPaste?()
+        super.paste(sender)
     }
 
     @available(*, unavailable)

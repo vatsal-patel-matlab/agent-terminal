@@ -14,6 +14,22 @@ protocol PaneLayoutViewDelegate: AnyObject {
     func paneLayoutView(_ view: PaneLayoutView, statusOf paneID: PaneID) -> AgentStatus
     func paneLayoutView(_ view: PaneLayoutView, sessionFor paneID: PaneID) -> TerminalPaneSession?
     func paneLayoutView(_ view: PaneLayoutView, didResizeSplitBefore paneID: PaneID, ratio: Double)
+    func paneLayoutView(_ view: PaneLayoutView, queueOf paneID: PaneID) -> PromptQueue
+    func paneLayoutView(_ view: PaneLayoutView, didToggleQueue paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didPauseQueue paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didResumeQueue paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didSendNow paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didSendAgain paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didRemoveFirst paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didAddPrompt paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didRemovePrompt id: UUID, paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didEditPrompt id: UUID, paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, queueExpanded paneID: PaneID) -> Bool
+    func paneLayoutView(_ view: PaneLayoutView, composerOpen paneID: PaneID) -> Bool
+    func paneLayoutView(_ view: PaneLayoutView, composerText paneID: PaneID) -> String
+    func paneLayoutView(_ view: PaneLayoutView, composerChanged text: String, paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didCloseComposer paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didMovePrompt id: UUID, by offset: Int, paneID: PaneID)
 }
 
 @MainActor
@@ -71,6 +87,10 @@ final class PaneLayoutView: NSView {
             y: 1 - point.y / chrome.bounds.height
         )
         return PaneDropTarget(paneID: chrome.paneID, edge: edge)
+    }
+
+    func chrome(of paneID: PaneID) -> PaneChromeView? {
+        paneViews(in: hostView).first { $0.paneID == paneID }
     }
 
     func showDropHighlight(_ target: PaneDropTarget?) {
@@ -163,6 +183,74 @@ extension PaneLayoutView: PaneChromeViewDelegate {
 
     func paneChromeViewDidRequestClose(_ view: PaneChromeView) {
         delegate?.paneLayoutView(self, didRequestClose: view.paneID)
+    }
+
+    func paneChromeViewQueue(_ view: PaneChromeView) -> PromptQueue {
+        delegate?.paneLayoutView(self, queueOf: view.paneID) ?? PromptQueue()
+    }
+
+    func paneChromeViewDidToggleQueue(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didToggleQueue: view.paneID)
+    }
+
+    func paneChromeViewDidPauseQueue(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didPauseQueue: view.paneID)
+    }
+
+    func paneChromeViewDidResumeQueue(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didResumeQueue: view.paneID)
+    }
+
+    func paneChromeViewDidSendNow(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didSendNow: view.paneID)
+    }
+
+    func paneChromeViewDidSendAgain(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didSendAgain: view.paneID)
+    }
+
+    func paneChromeViewDidRemoveFirst(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didRemoveFirst: view.paneID)
+    }
+
+    func paneChromeViewDidAddPrompt(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didAddPrompt: view.paneID)
+    }
+
+    func paneChromeView(_ view: PaneChromeView, didRemovePrompt id: UUID) {
+        delegate?.paneLayoutView(self, didRemovePrompt: id, paneID: view.paneID)
+    }
+
+    func paneChromeView(_ view: PaneChromeView, didEditPrompt id: UUID) {
+        delegate?.paneLayoutView(self, didEditPrompt: id, paneID: view.paneID)
+    }
+
+    func paneChromeViewQueueExpanded(_ view: PaneChromeView) -> Bool {
+        delegate?.paneLayoutView(self, queueExpanded: view.paneID) ?? false
+    }
+
+    func paneChromeViewComposerOpen(_ view: PaneChromeView) -> Bool {
+        delegate?.paneLayoutView(self, composerOpen: view.paneID) ?? false
+    }
+
+    func paneChromeViewComposerText(_ view: PaneChromeView) -> String {
+        delegate?.paneLayoutView(self, composerText: view.paneID) ?? ""
+    }
+
+    func paneChromeView(_ view: PaneChromeView, composerChanged text: String) {
+        delegate?.paneLayoutView(self, composerChanged: text, paneID: view.paneID)
+    }
+
+    func paneChromeViewDidCloseComposer(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didCloseComposer: view.paneID)
+    }
+
+    func paneChromeView(_ view: PaneChromeView, didMovePrompt id: UUID, by offset: Int) {
+        delegate?.paneLayoutView(self, didMovePrompt: id, by: offset, paneID: view.paneID)
+    }
+
+    func paneChromeViewSelectedPrompt(_ view: PaneChromeView) -> UUID? {
+        view.selectedPrompt
     }
 }
 

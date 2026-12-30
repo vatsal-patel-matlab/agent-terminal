@@ -5,6 +5,23 @@ import AppKit
 protocol PaneChromeViewDelegate: AnyObject {
     func paneChromeViewDidClick(_ view: PaneChromeView)
     func paneChromeViewDidRequestClose(_ view: PaneChromeView)
+    func paneChromeViewQueue(_ view: PaneChromeView) -> PromptQueue
+    func paneChromeViewDidToggleQueue(_ view: PaneChromeView)
+    func paneChromeViewDidPauseQueue(_ view: PaneChromeView)
+    func paneChromeViewDidResumeQueue(_ view: PaneChromeView)
+    func paneChromeViewDidSendNow(_ view: PaneChromeView)
+    func paneChromeViewDidSendAgain(_ view: PaneChromeView)
+    func paneChromeViewDidRemoveFirst(_ view: PaneChromeView)
+    func paneChromeViewDidAddPrompt(_ view: PaneChromeView)
+    func paneChromeView(_ view: PaneChromeView, didRemovePrompt id: UUID)
+    func paneChromeView(_ view: PaneChromeView, didEditPrompt id: UUID)
+    func paneChromeViewQueueExpanded(_ view: PaneChromeView) -> Bool
+    func paneChromeViewComposerOpen(_ view: PaneChromeView) -> Bool
+    func paneChromeViewComposerText(_ view: PaneChromeView) -> String
+    func paneChromeView(_ view: PaneChromeView, composerChanged text: String)
+    func paneChromeViewDidCloseComposer(_ view: PaneChromeView)
+    func paneChromeView(_ view: PaneChromeView, didMovePrompt id: UUID, by offset: Int)
+    func paneChromeViewSelectedPrompt(_ view: PaneChromeView) -> UUID?
 }
 
 /// The rounded card around one terminal.
@@ -21,6 +38,9 @@ final class PaneChromeView: NSView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let statusIcon = StatusIconView()
     private let borderView = ClickThroughView()
+    private let queueBar = QueueBarView()
+    private let queueList = QueueListView()
+    private let composer = QueueComposerView()
     private var status: AgentStatus = .noAgent
 
     private lazy var closeButton = StripIconButton(symbol: "xmark", label: "Close", pointSize: 9) { [weak self] in
@@ -43,6 +63,60 @@ final class PaneChromeView: NSView {
         borderView.layer?.cornerRadius = Theme.paneRadius
         borderView.layer?.borderWidth = 1
         addSubview(contentView)
+        addSubview(queueList)
+        addSubview(queueBar)
+        addSubview(composer)
+        queueBar.isHidden = true
+        queueList.isHidden = true
+        composer.isHidden = true
+        composer.onChange = { [weak self] text in
+            guard let self else { return }
+            delegate?.paneChromeView(self, composerChanged: text)
+        }
+        composer.onClose = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidCloseComposer(self)
+        }
+        queueBar.onToggle = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidToggleQueue(self)
+        }
+        queueBar.onPause = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidPauseQueue(self)
+        }
+        queueBar.onResume = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidResumeQueue(self)
+        }
+        queueBar.onSendNow = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidSendNow(self)
+        }
+        queueBar.onSendAgain = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidSendAgain(self)
+        }
+        queueBar.onRemoveFirst = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidRemoveFirst(self)
+        }
+        queueList.onAdd = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidAddPrompt(self)
+        }
+        queueList.onRemove = { [weak self] id in
+            guard let self else { return }
+            delegate?.paneChromeView(self, didRemovePrompt: id)
+        }
+        queueList.onEdit = { [weak self] id in
+            guard let self else { return }
+            delegate?.paneChromeView(self, didEditPrompt: id)
+        }
+        queueList.onMove = { [weak self] id, offset in
+            guard let self else { return }
+            delegate?.paneChromeView(self, didMovePrompt: id, by: offset)
+        }
         if isSplit {
             addSubview(statusIcon)
             addSubview(titleLabel)
@@ -63,9 +137,37 @@ final class PaneChromeView: NSView {
         titleLabel.textColor = focused ? Theme.text : Theme.mutedText
         statusIcon.update(status)
         borderView.layer?.borderColor = borderColor(focused: focused).cgColor
+        refreshQueue()
         if iconChanged {
             needsLayout = true
         }
+    }
+
+    func refreshQueue() {
+        let queue = delegate?.paneChromeViewQueue(self) ?? PromptQueue()
+        queueBar.update(queue)
+        let expanded = delegate?.paneChromeViewQueueExpanded(self) == true && !queue.items.isEmpty
+        queueList.isHidden = !expanded
+        if expanded {
+            queueList.frame.size.width = bounds.width
+            queueList.update(queue)
+        }
+        let composerOpen = delegate?.paneChromeViewComposerOpen(self) == true
+        composer.isHidden = !composerOpen
+        if composerOpen {
+            composer.setText(delegate?.paneChromeViewComposerText(self) ?? "")
+        }
+        needsLayout = true
+    }
+
+    func focusComposer() {
+        composer.focus()
+    }
+
+    var selectedPrompt: UUID? { queueList.selectedID }
+
+    func moveQueueSelection(by offset: Int) {
+        queueList.moveSelection(by: offset)
     }
 
     private func borderColor(focused: Bool) -> NSColor {
@@ -80,15 +182,29 @@ final class PaneChromeView: NSView {
     override func layout() {
         super.layout()
         borderView.frame = bounds
+        let queue = delegate?.paneChromeViewQueue(self) ?? PromptQueue()
+        let composerHeight: CGFloat = delegate?.paneChromeViewComposerOpen(self) == true ? 72 : 0
+        let barHeight: CGFloat = queue.items.isEmpty ? 0 : 28
+        let listHeight: CGFloat = (delegate?.paneChromeViewQueueExpanded(self) == true && barHeight > 0)
+            ? queueList.preferredHeight : 0
+        composer.frame = NSRect(x: 0, y: 0, width: bounds.width, height: composerHeight)
+        queueBar.frame = NSRect(x: 0, y: composerHeight, width: bounds.width, height: barHeight)
+        queueList.frame = NSRect(x: 0, y: composerHeight + barHeight, width: bounds.width, height: listHeight)
+        let bottom = Self.inset + composerHeight + barHeight + listHeight
         if isSplit {
             contentView.frame = NSRect(
                 x: Self.inset,
-                y: Self.inset,
+                y: bottom,
                 width: max(0, bounds.width - Self.inset * 2),
-                height: max(0, bounds.height - Self.headerHeight - Self.inset)
+                height: max(0, bounds.height - Self.headerHeight - bottom)
             )
         } else {
-            contentView.frame = bounds.insetBy(dx: Self.inset, dy: Self.inset)
+            contentView.frame = NSRect(
+                x: Self.inset,
+                y: bottom,
+                width: max(0, bounds.width - Self.inset * 2),
+                height: max(0, bounds.height - bottom - Self.inset)
+            )
         }
         guard isSplit else { return }
         let header = Self.headerHeight

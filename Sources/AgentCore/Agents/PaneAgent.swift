@@ -18,6 +18,8 @@ public struct PaneAgent: Equatable, Sendable {
     /// Subagents can wait at the same time. The value is what each one waits for.
     private var waiters: [Waiter: AgentStatus] = [:]
     private var failureWasSeen = false
+    /// True after a key or paste that is not Return, Esc or a Cmd key.
+    public private(set) var hasUnsentText = false
 
     /// A result you have not looked at yet.
     public var isUnread: Bool {
@@ -54,7 +56,23 @@ public struct PaneAgent: Equatable, Sendable {
         }
     }
 
+    public mutating func noteKey(_ key: PaneKey) {
+        switch key {
+        case .submit:
+            hasUnsentText = false
+        case .escape:
+            break
+        case .digit, .other:
+            hasUnsentText = true
+        }
+    }
+
+    public mutating func notePaste() {
+        hasUnsentText = true
+    }
+
     public mutating func apply(key: PaneKey) -> PaneApplyOutcome {
+        noteKey(key)
         switch status {
         case .waitingPermission:
             switch key {
@@ -147,6 +165,7 @@ public struct PaneAgent: Equatable, Sendable {
         case .sessionStart(let source):
             return applySessionStart(source: source, wasAlreadyOwner: wasAlreadyOwner)
         case .userPromptSubmit:
+            hasUnsentText = false
             return set(.working)
         case .preToolUse(let toolName):
             if toolName == ToolName.question {

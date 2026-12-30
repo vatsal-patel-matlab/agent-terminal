@@ -21,6 +21,10 @@ public struct ToolRequest: Equatable, Sendable {
     public let parts: [Part]
     /// False when the request cannot be shown completely.
     public let canAllow: Bool
+    /// Original field names. A notification may Allow only a short, known Bash request.
+    public let inputKeys: Set<String>
+    /// The command as Claude sent it, before hidden characters are shown as codes.
+    public let originalCommand: String?
 
     public init(toolName: String, input: Any?, folder: String?) {
         self.toolName = VisibleText.show(toolName)
@@ -28,8 +32,12 @@ public struct ToolRequest: Equatable, Sendable {
         guard let fields = input as? [String: Any], let json = Self.json(fields), json.count <= Self.sizeLimit else {
             parts = []
             canAllow = false
+            inputKeys = []
+            originalCommand = nil
             return
         }
+        inputKeys = Set(fields.keys)
+        originalCommand = fields["command"] as? String
         var reader = FieldReader(rest: fields)
         let hasMainFields = reader.readMainFields(of: toolName)
         if !reader.rest.isEmpty, let rest = Self.json(reader.rest) {

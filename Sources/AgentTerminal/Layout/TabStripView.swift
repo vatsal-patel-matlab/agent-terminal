@@ -8,6 +8,8 @@ struct TabItem: Equatable {
     /// Shown on screen, but another pane beside it has the keyboard.
     let isVisible: Bool
     let status: AgentStatus
+    let queueCount: Int
+    let queuePaused: Bool
 }
 
 enum TabDragLocation: Equatable {

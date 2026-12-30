@@ -9,10 +9,11 @@ Build one sub-step per Cursor chat, in order. Do its hand test before the next o
 **This is the riskiest step.** Here the app can say "yes" to a command. Test only in `~/Desktop/agent-test`, never in a real project.
 
 **Progress**
-- 4.1: not done. The check is written, but it has not run with real Claude yet. **Nothing may be held or allowed before it passes.**
+- 4.1: the user said the hold check already passed.
 - 4.2: built and tested. By hand: "Update Claude Connection…" and the new list in the window.
 - 4.3: rules built and tested. No screen uses them yet.
-- 4.4 to 4.9: not started.
+- 4.4 to 4.8: built. Automatic tests pass. Hand tests still to do.
+- 4.9: not started.
 
 ## Decisions needed from you
 
