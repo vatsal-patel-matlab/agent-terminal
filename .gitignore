@@ -1,0 +1,16 @@
+# Build output
+.build/
+.swiftpm/
+dist/
+
+# macOS and editors
+.DS_Store
+.vscode/
+.idea/
+xcuserdata/
+*.xcuserstate
+
+# Private or temporary files
+.env
+.env.*
+*.log

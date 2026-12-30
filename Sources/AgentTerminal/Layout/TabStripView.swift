@@ -1,0 +1,263 @@
+import AgentCore
+import AppKit
+
+struct TabItem: Equatable {
+    let paneID: PaneID
+    let title: String
+    let isFocused: Bool
+    /// Shown on screen, but another pane beside it has the keyboard.
+    let isVisible: Bool
+    let status: AgentStatus
+}
+
+enum TabDragLocation: Equatable {
+    /// Over the tab bar, at a gap between tabs (0 is before the first).
+    case gap(Int)
+    /// Somewhere else, in window coordinates.
+    case outside(NSPoint)
+}
+
+@MainActor
+protocol TabStripViewDelegate: AnyObject {
+    func tabStripView(_ view: TabStripView, didSelect paneID: PaneID)
+    func tabStripView(_ view: TabStripView, didRequestClose paneID: PaneID)
+    func tabStripView(_ view: TabStripView, didRename paneID: PaneID, title: String)
+    func tabStripView(_ view: TabStripView, didDrag paneID: PaneID, over location: TabDragLocation)
+    func tabStripView(_ view: TabStripView, didDrop paneID: PaneID, at location: TabDragLocation)
+    func tabStripViewDidRequestNewTab(_ view: TabStripView)
+    func tabStripViewDidRequestSplitRight(_ view: TabStripView)
+    func tabStripViewDidRequestSplitDown(_ view: TabStripView)
+}
+
+/// Tabs on the left with "+" right after the last one, split buttons on the right.
+/// Tabs shown side by side share an outline.
+@MainActor
+final class TabStripView: NSView {
+    static let height: CGFloat = 44
+
+    private enum Metrics {
+        static let margin: CGFloat = 10
+        /// Room for the red, yellow and green window buttons.
+        static let windowButtons: CGFloat = 84
+        static let gap: CGFloat = 4
+        static let itemHeight: CGFloat = 28
+        static let minTabWidth: CGFloat = 110
+        static let maxTabWidth: CGFloat = 200
+    }
+
+    weak var delegate: TabStripViewDelegate?
+    private let scrollView = NSScrollView()
+    private let tabContainer = NSView()
+    private let gapMarker = NSView()
+    private var tabButtons: [TabButton] = []
+    private var groupOutlines: [(view: NSView, tabs: Range<Int>)] = []
+    private var tabWidth = Metrics.maxTabWidth
+    private var focusedPane: PaneID?
+
+    private lazy var newTabButton = StripIconButton(symbol: "plus", label: "New Tab (⌘T)") { [weak self] in
+        guard let self else { return }
+        delegate?.tabStripViewDidRequestNewTab(self)
+    }
+
+    private lazy var splitRightButton = StripIconButton(symbol: "rectangle.split.2x1", label: "Split Right (⌘D)") { [weak self] in
+        guard let self else { return }
+        delegate?.tabStripViewDidRequestSplitRight(self)
+    }
+
+    private lazy var splitDownButton = StripIconButton(symbol: "rectangle.split.1x2", label: "Split Down (⇧⌘D)") { [weak self] in
+        guard let self else { return }
+        delegate?.tabStripViewDidRequestSplitDown(self)
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        scrollView.drawsBackground = false
+        // Inside the title bar, macOS would push the tabs down and clicks would miss them.
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.horizontalScrollElasticity = .none
+        scrollView.verticalScrollElasticity = .none
+        scrollView.documentView = tabContainer
+        gapMarker.wantsLayer = true
+        gapMarker.layer?.backgroundColor = Theme.accent.cgColor
+        gapMarker.isHidden = true
+        [scrollView, newTabButton, splitRightButton, splitDownButton, gapMarker].forEach(addSubview)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Reuses the tab views, so a title change cannot interrupt a click or a drag.
+    func reload(groups: [[TabItem]]) {
+        let items = groups.flatMap { $0 }
+        while tabButtons.count > items.count {
+            tabButtons.removeLast().removeFromSuperview()
+        }
+        while tabButtons.count < items.count {
+            let button = TabButton()
+            button.delegate = self
+            tabContainer.addSubview(button)
+            tabButtons.append(button)
+        }
+        for (button, item) in zip(tabButtons, items) {
+            button.update(item)
+        }
+        reloadOutlines(groupSizes: groups.map(\.count))
+
+        layoutTabs()
+        let focused = items.firstIndex(where: \.isFocused)
+        if let focused, items[focused].paneID != focusedPane {
+            focusedPane = items[focused].paneID
+            tabContainer.scrollToVisible(tabButtons[focused].frame)
+        }
+    }
+
+    private func reloadOutlines(groupSizes: [Int]) {
+        groupOutlines.forEach { $0.view.removeFromSuperview() }
+        groupOutlines = []
+        var start = 0
+        for size in groupSizes {
+            defer { start += size }
+            guard size > 1 else { continue }
+            let outline = NSView()
+            outline.wantsLayer = true
+            outline.layer?.cornerRadius = Theme.controlRadius
+            outline.layer?.borderWidth = 1
+            outline.layer?.borderColor = Theme.hairline.cgColor
+            outline.layer?.backgroundColor = Theme.hover.cgColor
+            tabContainer.addSubview(outline, positioned: .below, relativeTo: tabButtons.first)
+            groupOutlines.append((outline, start ..< start + size))
+        }
+    }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    /// The empty part of the tab bar works like a title bar.
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            window?.performZoom(nil)
+        } else {
+            window?.performDrag(with: event)
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        layoutTabs()
+        centerWindowButtons()
+    }
+
+    /// macOS puts the window buttons back whenever it lays out the title bar.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self)
+        guard let window, let titleBar = window.standardWindowButton(.closeButton)?.superview else { return }
+        titleBar.postsFrameChangedNotifications = true
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(windowChanged), name: NSView.frameDidChangeNotification, object: titleBar)
+        for name in [NSWindow.didUpdateNotification, NSWindow.didResizeNotification] {
+            center.addObserver(self, selector: #selector(windowChanged), name: name, object: window)
+        }
+        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+            center.addObserver(self, selector: #selector(fullScreenChanged), name: name, object: window)
+        }
+    }
+
+    @objc private func windowChanged(_ notification: Notification) {
+        centerWindowButtons()
+    }
+
+    @objc private func fullScreenChanged(_ notification: Notification) {
+        needsLayout = true
+    }
+
+    private var isFullScreen: Bool {
+        window?.styleMask.contains(.fullScreen) ?? false
+    }
+
+    /// macOS places these for a shorter title bar, so line them up with the tabs.
+    private func centerWindowButtons() {
+        guard !isFullScreen, let window,
+              let titleBar = window.standardWindowButton(.closeButton)?.superview?.superview,
+              let frameView = titleBar.superview
+        else { return }
+        let titleBarFrame = NSRect(
+            x: 0, y: frameView.bounds.height - Self.height, width: frameView.bounds.width, height: Self.height
+        )
+        if titleBar.frame != titleBarFrame { titleBar.frame = titleBarFrame }
+        for (index, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            guard let button = window.standardWindowButton(kind) else { continue }
+            let origin = NSPoint(x: 16 + CGFloat(index) * 20, y: (Self.height - button.frame.height) / 2)
+            if button.frame.origin != origin { button.setFrameOrigin(origin) }
+        }
+    }
+
+    private func layoutTabs() {
+        let size = Metrics.itemHeight
+        let y = (bounds.height - size) / 2
+        splitDownButton.frame = NSRect(x: bounds.width - Metrics.margin - size, y: y, width: size, height: size)
+        splitRightButton.frame = splitDownButton.frame.offsetBy(dx: -(size + Metrics.gap), dy: 0)
+
+        let newTabSpace = size + Metrics.gap * 3
+        let leading = isFullScreen ? Metrics.margin : Metrics.windowButtons
+        let available = max(0, splitRightButton.frame.minX - leading - newTabSpace)
+        let count = CGFloat(max(tabButtons.count, 1))
+        tabWidth = min(Metrics.maxTabWidth, max(Metrics.minTabWidth, (available / count).rounded(.down)))
+        let contentWidth = tabWidth * CGFloat(tabButtons.count)
+
+        scrollView.frame = NSRect(x: leading, y: y, width: min(contentWidth, available), height: size)
+        tabContainer.frame = NSRect(x: 0, y: 0, width: contentWidth, height: size)
+        for (index, button) in tabButtons.enumerated() {
+            button.frame = NSRect(x: CGFloat(index) * tabWidth, y: 0, width: tabWidth - Metrics.gap, height: size)
+        }
+        for outline in groupOutlines {
+            outline.view.frame = NSRect(
+                x: CGFloat(outline.tabs.lowerBound) * tabWidth, y: 0,
+                width: CGFloat(outline.tabs.count) * tabWidth - Metrics.gap, height: size
+            )
+        }
+        newTabButton.frame = NSRect(x: scrollView.frame.maxX + Metrics.gap, y: y, width: size, height: size)
+    }
+
+    private func dragLocation(at windowPoint: NSPoint) -> TabDragLocation {
+        guard bounds.contains(convert(windowPoint, from: nil)) else { return .outside(windowPoint) }
+        let x = tabContainer.convert(windowPoint, from: nil).x
+        return .gap(min(max(Int((x / tabWidth).rounded()), 0), tabButtons.count))
+    }
+
+    private func showGapMarker(_ location: TabDragLocation?) {
+        guard case .gap(let gap)? = location else {
+            gapMarker.isHidden = true
+            return
+        }
+        let x = convert(NSPoint(x: CGFloat(gap) * tabWidth - Metrics.gap / 2, y: 0), from: tabContainer).x
+        gapMarker.frame = NSRect(x: x - 1, y: scrollView.frame.minY, width: 2, height: Metrics.itemHeight)
+        gapMarker.isHidden = false
+    }
+}
+
+extension TabStripView: TabButtonDelegate {
+    func tabButton(_ button: TabButton, didSelect paneID: PaneID) {
+        delegate?.tabStripView(self, didSelect: paneID)
+    }
+
+    func tabButton(_ button: TabButton, didRequestClose paneID: PaneID) {
+        delegate?.tabStripView(self, didRequestClose: paneID)
+    }
+
+    func tabButton(_ button: TabButton, didRename paneID: PaneID, title: String) {
+        delegate?.tabStripView(self, didRename: paneID, title: title)
+    }
+
+    func tabButton(_ button: TabButton, didDrag paneID: PaneID, to windowPoint: NSPoint) {
+        let location = dragLocation(at: windowPoint)
+        showGapMarker(location)
+        delegate?.tabStripView(self, didDrag: paneID, over: location)
+    }
+
+    func tabButton(_ button: TabButton, didDrop paneID: PaneID, at windowPoint: NSPoint) {
+        showGapMarker(nil)
+        delegate?.tabStripView(self, didDrop: paneID, at: dragLocation(at: windowPoint))
+    }
+}

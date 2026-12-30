@@ -1,0 +1,150 @@
+import AgentCore
+import AppKit
+
+@MainActor
+protocol TabButtonDelegate: AnyObject {
+    func tabButton(_ button: TabButton, didSelect paneID: PaneID)
+    func tabButton(_ button: TabButton, didRequestClose paneID: PaneID)
+    func tabButton(_ button: TabButton, didRename paneID: PaneID, title: String)
+    func tabButton(_ button: TabButton, didDrag paneID: PaneID, to windowPoint: NSPoint)
+    func tabButton(_ button: TabButton, didDrop paneID: PaneID, at windowPoint: NSPoint)
+}
+
+/// One tab. Click selects, double-click renames, drag moves it.
+@MainActor
+final class TabButton: HoverView {
+    private static let dragThreshold: CGFloat = 5
+
+    weak var delegate: TabButtonDelegate?
+    private let label = NSTextField(labelWithString: "")
+    private let statusIcon = StatusIconView()
+    private var item: TabItem?
+    /// Kept from mouse down, because this view may show another tab before the drag ends.
+    private var press: (paneID: PaneID, start: NSPoint, isDragging: Bool)?
+
+    private lazy var closeButton = StripIconButton(symbol: "xmark", label: "Close Tab", pointSize: 9) { [weak self] in
+        guard let self, let item else { return }
+        delegate?.tabButton(self, didRequestClose: item.paneID)
+    }
+
+    init() {
+        super.init(frame: .zero)
+        label.lineBreakMode = .byTruncatingTail
+        label.font = .systemFont(ofSize: 12, weight: .medium)
+        addSubview(statusIcon)
+        addSubview(label)
+        addSubview(closeButton)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.radioButton)
+    }
+
+    func update(_ item: TabItem) {
+        guard item != self.item else { return }
+        let iconChanged = (self.item?.status == .noAgent) != (item.status == .noAgent)
+        self.item = item
+        label.stringValue = item.title
+        statusIcon.update(item.status)
+        if let statusText = item.status.displayText {
+            toolTip = "\(item.title): \(statusText)"
+            setAccessibilityLabel("\(item.title), \(statusText)")
+        } else {
+            toolTip = item.title
+            setAccessibilityLabel(item.title)
+        }
+        setAccessibilityValue(item.isFocused)
+        appearanceDidChange()
+        if iconChanged {
+            needsLayout = true
+        }
+    }
+
+    override func appearanceDidChange() {
+        let isFocused = item?.isFocused ?? false
+        let isVisible = item?.isVisible ?? false
+        fadeBackground(to: backgroundColor(isFocused: isFocused))
+        label.textColor = isFocused || isVisible ? Theme.text : Theme.mutedText
+        closeButton.isHidden = !(isFocused || isVisible || isHovered)
+    }
+
+    private func backgroundColor(isFocused: Bool) -> NSColor {
+        if isFocused { return Theme.selectedTab }
+        if let status = item?.status, status.isWaitingOrAsking, let mark = StatusMark(status) {
+            return mark.color.withAlphaComponent(isHovered ? 0.22 : 0.14)
+        }
+        return isHovered ? Theme.hover : .clear
+    }
+
+    override func layout() {
+        super.layout()
+        let closeSize: CGFloat = 18
+        closeButton.frame = NSRect(
+            x: bounds.width - closeSize - 6, y: (bounds.height - closeSize) / 2,
+            width: closeSize, height: closeSize
+        )
+        let hasIcon = item?.status != .noAgent && item != nil
+        let iconSize = StatusIconView.size
+        statusIcon.frame = NSRect(
+            x: 10, y: (bounds.height - iconSize) / 2,
+            width: iconSize, height: iconSize
+        )
+        statusIcon.isHidden = !hasIcon
+        let labelX: CGFloat = hasIcon ? 30 : 10
+        let labelHeight = label.intrinsicContentSize.height
+        label.frame = NSRect(
+            x: labelX, y: (bounds.height - labelHeight) / 2,
+            width: max(0, closeButton.frame.minX - labelX - 4), height: labelHeight
+        )
+    }
+
+    /// The tab bar sits in the title bar, where dragging would otherwise move the window.
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let item else { return }
+        if event.clickCount == 2 {
+            press = nil
+            promptRename(item)
+        } else {
+            press = (item.paneID, event.locationInWindow, false)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let press else { return }
+        let point = event.locationInWindow
+        let distance = hypot(point.x - press.start.x, point.y - press.start.y)
+        guard press.isDragging || distance >= Self.dragThreshold else { return }
+        self.press?.isDragging = true
+        delegate?.tabButton(self, didDrag: press.paneID, to: point)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let press else { return }
+        self.press = nil
+        if press.isDragging {
+            delegate?.tabButton(self, didDrop: press.paneID, at: event.locationInWindow)
+        } else {
+            delegate?.tabButton(self, didSelect: press.paneID)
+        }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let item else { return false }
+        delegate?.tabButton(self, didSelect: item.paneID)
+        return true
+    }
+
+    private func promptRename(_ item: TabItem) {
+        let alert = NSAlert()
+        alert.messageText = "Rename Tab"
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+        input.stringValue = item.title
+        alert.accessoryView = input
+        alert.window.initialFirstResponder = input
+        if alert.runModal() == .alertFirstButtonReturn {
+            delegate?.tabButton(self, didRename: item.paneID, title: input.stringValue)
+        }
+    }
+}

@@ -1,0 +1,12 @@
+import os
+
+public enum Log {
+    private static let subsystem = "dev.agentterminal.app"
+
+    public static let app = Logger(subsystem: subsystem, category: "app")
+    public static let terminal = Logger(subsystem: subsystem, category: "terminal")
+    public static let hooks = Logger(subsystem: subsystem, category: "hooks")
+    public static let status = Logger(subsystem: subsystem, category: "status")
+    public static let settings = Logger(subsystem: subsystem, category: "settings")
+    public static let layouts = Logger(subsystem: subsystem, category: "layouts")
+}

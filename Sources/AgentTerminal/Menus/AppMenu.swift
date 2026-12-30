@@ -1,0 +1,146 @@
+import AppKit
+
+@MainActor
+final class AppMenuTarget: NSObject {
+    private let workspace: WorkspaceController
+    private let claudeConnection: ClaudeConnection
+
+    init(workspace: WorkspaceController, claudeConnection: ClaudeConnection) {
+        self.workspace = workspace
+        self.claudeConnection = claudeConnection
+        super.init()
+    }
+
+    @objc func newTab(_ sender: Any?) { workspace.newTab() }
+    @objc func closeTab(_ sender: Any?) { workspace.closeFocusedTab() }
+    @objc func splitRight(_ sender: Any?) { workspace.splitRight() }
+    @objc func splitDown(_ sender: Any?) { workspace.splitDown() }
+    @objc func focusLeft(_ sender: Any?) { workspace.moveFocus(direction: .left) }
+    @objc func focusRight(_ sender: Any?) { workspace.moveFocus(direction: .right) }
+    @objc func focusUp(_ sender: Any?) { workspace.moveFocus(direction: .up) }
+    @objc func focusDown(_ sender: Any?) { workspace.moveFocus(direction: .down) }
+    @objc func moveTabLeft(_ sender: Any?) { workspace.moveTabLeft() }
+    @objc func moveTabRight(_ sender: Any?) { workspace.moveTabRight() }
+    @objc func selectTab(_ sender: NSMenuItem) { workspace.selectTab(index: sender.tag - 1) }
+    @objc func connectClaude(_ sender: Any?) { claudeConnection.presentConnect() }
+    @objc func disconnectClaude(_ sender: Any?) { claudeConnection.presentDisconnect() }
+}
+
+@MainActor
+enum AppMenu {
+    static func install(workspace: WorkspaceController, menuTarget: AppMenuTarget) {
+        let mainMenu = NSMenu()
+        let appName = "Agent Terminal"
+
+        let appItem = NSMenuItem()
+        mainMenu.addItem(appItem)
+        let appMenu = NSMenu()
+        appItem.submenu = appMenu
+        appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(targetItem(menuTarget, title: "Connect Claude Code…", action: #selector(AppMenuTarget.connectClaude(_:)), key: "", modifiers: []))
+        appMenu.addItem(targetItem(menuTarget, title: "Disconnect Claude Code…", action: #selector(AppMenuTarget.disconnectClaude(_:)), key: "", modifiers: []))
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        mainMenu.addItem(makeShellMenu(menuTarget: menuTarget))
+        mainMenu.addItem(makeEditMenu())
+        mainMenu.addItem(makeViewMenu(menuTarget: menuTarget))
+        mainMenu.addItem(makeWindowMenu())
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    private static func makeShellMenu(menuTarget: AppMenuTarget) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "Shell")
+        item.submenu = menu
+        menu.addItem(targetItem(menuTarget, title: "New Tab", action: #selector(AppMenuTarget.newTab(_:)), key: "t"))
+        menu.addItem(targetItem(menuTarget, title: "Close Tab", action: #selector(AppMenuTarget.closeTab(_:)), key: "w"))
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(targetItem(menuTarget, title: "Split Right", action: #selector(AppMenuTarget.splitRight(_:)), key: "d"))
+        menu.addItem(targetItem(menuTarget, title: "Split Down", action: #selector(AppMenuTarget.splitDown(_:)), key: "D", modifiers: [.command, .shift]))
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(arrowItem(menuTarget, title: "Focus Pane Left", action: #selector(AppMenuTarget.focusLeft(_:)), arrow: .left))
+        menu.addItem(arrowItem(menuTarget, title: "Focus Pane Right", action: #selector(AppMenuTarget.focusRight(_:)), arrow: .right))
+        menu.addItem(arrowItem(menuTarget, title: "Focus Pane Up", action: #selector(AppMenuTarget.focusUp(_:)), arrow: .up))
+        menu.addItem(arrowItem(menuTarget, title: "Focus Pane Down", action: #selector(AppMenuTarget.focusDown(_:)), arrow: .down))
+        return item
+    }
+
+    private static func makeEditMenu() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "Edit")
+        item.submenu = menu
+        menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        menu.addItem(withTitle: "Select All", action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(NSMenuItem.separator())
+        let findAction = Selector("performFindPanelAction:")
+        let findItem = menu.addItem(withTitle: "Find…", action: findAction, keyEquivalent: "f")
+        findItem.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
+        findItem.target = nil
+        let findNext = menu.addItem(withTitle: "Find Next", action: findAction, keyEquivalent: "g")
+        findNext.tag = Int(NSFindPanelAction.next.rawValue)
+        findNext.target = nil
+        let findPrev = menu.addItem(withTitle: "Find Previous", action: findAction, keyEquivalent: "G")
+        findPrev.tag = Int(NSFindPanelAction.previous.rawValue)
+        findPrev.target = nil
+        return item
+    }
+
+    private static func makeViewMenu(menuTarget: AppMenuTarget) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "View")
+        item.submenu = menu
+        menu.addItem(targetItem(menuTarget, title: "Move Tab Left", action: #selector(AppMenuTarget.moveTabLeft(_:)), key: ""))
+        menu.addItem(targetItem(menuTarget, title: "Move Tab Right", action: #selector(AppMenuTarget.moveTabRight(_:)), key: ""))
+        menu.addItem(NSMenuItem.separator())
+        for index in 1 ... 9 {
+            let tabItem = targetItem(menuTarget, title: "Tab \(index)", action: #selector(AppMenuTarget.selectTab(_:)), key: "\(index)", modifiers: [.command])
+            tabItem.tag = index
+            menu.addItem(tabItem)
+        }
+        return item
+    }
+
+    private static func makeWindowMenu() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "Window")
+        item.submenu = menu
+        menu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        menu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        return item
+    }
+
+    private static func targetItem(
+        _ target: NSObject,
+        title: String,
+        action: Selector,
+        key: String,
+        modifiers: NSEvent.ModifierFlags = .command
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = target
+        item.keyEquivalentModifierMask = modifiers
+        return item
+    }
+
+    private enum ArrowKey {
+        case left, right, up, down
+        var string: String {
+            switch self {
+            case .left: return "\u{F702}"
+            case .right: return "\u{F703}"
+            case .up: return "\u{F700}"
+            case .down: return "\u{F701}"
+            }
+        }
+    }
+
+    private static func arrowItem(_ target: NSObject, title: String, action: Selector, arrow: ArrowKey) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: arrow.string)
+        item.target = target
+        item.keyEquivalentModifierMask = [.command, .option]
+        return item
+    }
+}
