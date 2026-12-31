@@ -31,6 +31,24 @@ public enum WorktreeName {
         return String(scalars)
     }
 
+    /// A name for the task that no folder and no branch has yet.
+    public static func free(forTask task: String, existingFolders: Set<String>, existingBranches: Set<String>) -> String {
+        let taken = existingBranches.filter { $0.hasPrefix(GitLimits.worktreeBranchPrefix) }
+            .map { String($0.dropFirst(GitLimits.worktreeBranchPrefix.count)) }
+        return unused(fromTask(task), taken: existingFolders.union(taken))
+    }
+
+    /// `name`, or `name-2`, `name-3` when it is taken.
+    public static func unused(_ name: String, taken: Set<String>) -> String {
+        guard taken.contains(name) else { return name }
+        for number in 2... {
+            let suffix = "-\(number)"
+            let candidate = String(name.prefix(maxLength - suffix.count)) + suffix
+            if !taken.contains(candidate) { return candidate }
+        }
+        return name
+    }
+
     public static func isAllowed(_ name: String) -> Bool {
         guard !name.isEmpty, name.count <= maxLength, let first = name.first, isLetter(first) else {
             return false

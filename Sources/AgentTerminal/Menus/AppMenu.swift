@@ -36,6 +36,9 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
     @objc func showInbox(_ sender: Any?) { inbox.toggle() }
     @objc func addToQueue(_ sender: Any?) { workspace.openQueueComposer() }
     @objc func newAgentTask(_ sender: Any?) { workspace.presentNewTask() }
+    @objc func showAgents(_ sender: Any?) { workspace.toggleDashboard() }
+    @objc func stopAllAgents(_ sender: Any?) { workspace.stopAllAgents() }
+    @objc func handOffAgent(_ sender: Any?) { workspace.presentHandoff() }
     @objc func toggleGitPanel(_ sender: Any?) { workspace.toggleGitPanel() }
     @objc func fillGitPanel(_ sender: Any?) { workspace.toggleGitFill() }
     @objc func toggleGitBar(_ sender: Any?) { workspace.toggleGitBar() }
@@ -114,6 +117,10 @@ enum AppMenu {
         let item = NSMenuItem()
         let menu = NSMenu(title: "View")
         item.submenu = menu
+        menu.addItem(targetItem(menuTarget, title: "Agents", action: #selector(AppMenuTarget.showAgents(_:)), key: "0"))
+        menu.addItem(targetItem(menuTarget, title: "Stop All Agents…", action: #selector(AppMenuTarget.stopAllAgents(_:)), key: "", modifiers: []))
+        menu.addItem(targetItem(menuTarget, title: "Hand Off…", action: #selector(AppMenuTarget.handOffAgent(_:)), key: "", modifiers: []))
+        menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Next Waiting Agent", action: #selector(AppMenuTarget.nextWaitingAgent(_:)), key: "A", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Inbox", action: #selector(AppMenuTarget.showInbox(_:)), key: "I", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Add to Prompt Queue", action: #selector(AppMenuTarget.addToQueue(_:)), key: "\r", modifiers: [.command, .shift]))

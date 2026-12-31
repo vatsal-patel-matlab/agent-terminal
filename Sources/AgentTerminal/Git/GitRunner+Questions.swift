@@ -32,6 +32,25 @@ extension GitRunner {
         return WorktreeList.parse(result.stdout)
     }
 
+    /// True when `commit` is already in `target`. Nil when Git did not answer.
+    func isAncestor(_ commit: String, of target: String, in directory: String) async -> Bool? {
+        let result = await run(["merge-base", "--is-ancestor", commit, target], in: directory, reading: true)
+        if result.timedOut || result.truncated { return nil }
+        if result.exitCode == 0 { return true }
+        if result.exitCode == 1 { return false }
+        return nil
+    }
+
+    /// True when work that was committed on `branch` is in `target`. A new branch has no commit of its own,
+    /// so Git calls it an ancestor although nothing was merged. Only its reflog tells the difference.
+    func hasMergedWork(of branch: String, commit: String, in target: String, directory: String) async -> Bool? {
+        guard let isAncestor = await isAncestor(commit, of: target, in: directory) else { return nil }
+        guard isAncestor else { return false }
+        let log = await run(["reflog", "show", "--format=%gs", "refs/heads/\(branch)", "--"], in: directory, reading: true)
+        guard log.exitCode == 0, !log.truncated else { return nil }
+        return GitPaths.lines(log.stdout).contains { $0.hasPrefix("commit") || $0.hasPrefix("cherry-pick") }
+    }
+
     /// Commits that `to` has and `from` does not.
     func commitCount(from: String, to: String, in directory: String) async -> Int? {
         await line(["rev-list", "--count", "\(from)..\(to)"], in: directory).flatMap(Int.init)

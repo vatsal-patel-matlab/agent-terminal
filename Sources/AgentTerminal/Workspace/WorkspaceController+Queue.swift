@@ -37,14 +37,19 @@ extension WorkspaceController {
         let running = sessions[pane]?.hasRunningCommand() == true
         let queued = queue.queue(of: pane).items.count
         guard running || queued > 0 else { return true }
+        var detail = CloseConfirmation.detail(running: running, queued: queued, tabs: queued > 0 ? 1 : 0)
+        if gitMonitor?.snapshot(for: pane) != nil {
+            let extra = "The branch and its files stay. You find them in the Git panel."
+            detail = detail.isEmpty ? extra : "\(detail) \(extra)"
+        }
         return CloseConfirmation.confirmClose(
             message: "Close \"\(model.title(of: pane))\"?",
-            detail: CloseConfirmation.detail(running: running, queued: queued, tabs: queued > 0 ? 1 : 0)
+            detail: detail
         )
     }
 
     func handleQueueKey(_ event: NSEvent) -> Bool {
-        guard event.window === window, expandedQueues.contains(model.focusedPane) else { return false }
+        guard !dashboardVisible, event.window === window, expandedQueues.contains(model.focusedPane) else { return false }
         let option = event.modifierFlags.contains(.option)
         guard option, event.keyCode == 126 || event.keyCode == 125 else { return false }
         let pane = model.focusedPane

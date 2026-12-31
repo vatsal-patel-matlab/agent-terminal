@@ -129,3 +129,26 @@ private struct MergeCase {
         #expect(await GitRunner.shared.run(arguments, in: "/tmp", reading: false).stderr == "refused")
     }
 }
+
+@Test func aNewBranchIsNotMergedWork() async throws {
+    let repo = try await PracticeRepository()
+    let worktree = try await repo.addWorktree("one")
+    let runner = GitRunner.shared
+    func merged() async throws -> Bool? {
+        let head = try #require(await runner.head(in: worktree))
+        return await runner.hasMergedWork(of: "worktree-one", commit: head, in: "trunk", directory: repo.main)
+    }
+    #expect(try await merged() == false)
+
+    // Only catching up with the main folder is no work either.
+    try repo.write("b.txt", "main\n")
+    try await repo.commit("main goes on")
+    try await repo.git("merge", "-q", "trunk", in: worktree)
+    #expect(try await merged() == false)
+
+    try repo.write("a.txt", "work\n", in: worktree)
+    try await repo.commit("work", in: worktree)
+    #expect(try await merged() == false)
+    try await repo.git("merge", "-q", "worktree-one")
+    #expect(try await merged() == true)
+}

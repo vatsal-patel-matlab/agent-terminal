@@ -40,6 +40,8 @@ public enum ClaudeHooks {
         Entry(event: "SessionStart", matcher: nil),
         Entry(event: "UserPromptSubmit", matcher: nil),
         Entry(event: "PreToolUse", matcher: ToolName.question, canAnswer: true),
+        /// Every tool except the question. The short command cannot answer, so it can never allow or deny.
+        Entry(event: "PreToolUse", matcher: ToolName.everyToolExceptQuestion, canAnswer: false),
         Entry(event: "PermissionRequest", matcher: nil, canAnswer: true),
         Entry(event: "PostToolUse", matcher: nil),
         Entry(event: "PostToolUseFailure", matcher: nil),

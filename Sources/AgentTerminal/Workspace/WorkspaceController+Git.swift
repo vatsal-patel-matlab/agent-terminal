@@ -20,6 +20,8 @@ extension WorkspaceController: GitPaneSource {
         monitor.onChange = { [weak self] in
             self?.refreshUI()
             self?.refreshGitPanel()
+            self?.dashboard?.reload()
+            self?.tryStartWaitingTasks()
         }
         monitor.onRefreshed = { [weak self] in
             guard let self, gitPanelVisible, gitPanel.page == .review else { return }
@@ -99,7 +101,9 @@ extension WorkspaceController: GitPaneSource {
     func focusTerminal() {
         gitPanelFillsWindow = false
         layoutGitPanel()
-        focusedSession()?.focus()
+        if !dashboardVisible {
+            focusedSession()?.focus()
+        }
     }
 
     func refreshGitPanel() {
@@ -133,10 +137,10 @@ extension WorkspaceController: GitPaneSource {
         review.show(worktree)
     }
 
-    private func layoutGitPanel() {
-        gitPanel.isHidden = !gitPanelVisible
+    func layoutGitPanel() {
+        gitPanel.isHidden = !gitPanelVisible || dashboardVisible
         // The terminal keeps its size under a full panel, so its text is not wrapped again.
-        paneLayout.isHidden = gitPanelFillsWindow
+        paneLayout.isHidden = gitPanelFillsWindow || dashboardVisible
         paneLayoutTrailing?.constant = gitPanelVisible ? -gitPanelWidth : 0
         gitPanelWidthConstraint?.constant = gitPanelWidth
         gitPanelWidthConstraint?.isActive = !gitPanelFillsWindow
@@ -202,13 +206,17 @@ extension WorkspaceController: GitPaneSource {
 
     /// The one way to a new tab in a chosen folder. The command is typed when the shell is ready.
     @discardableResult
-    func openTab(in folder: String, title: String? = nil, command: String? = nil) -> PaneID {
+    func openTab(in folder: String, title: String? = nil, command: String? = nil, focused: Bool = true) -> PaneID {
         let pane = PaneID()
         startSession(pane, directory: folder)
-        model.addTab(pane)
+        model.addTab(pane, focused: focused)
         if let title { model.rename(pane, to: title) }
-        refreshAfterUserFocus()
-        focusTerminal()
+        if focused {
+            refreshAfterUserFocus()
+            focusTerminal()
+        } else {
+            refreshUI()
+        }
         guard let command, let session = sessions[pane] else { return pane }
         let starter = StartCommand()
         startCommands[pane] = starter

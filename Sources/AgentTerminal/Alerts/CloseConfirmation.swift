@@ -29,4 +29,16 @@ enum CloseConfirmation {
         }
         return parts.joined(separator: " ")
     }
+
+    /// Stop all: Return is Cancel, because a wrong key would close several agents.
+    static func confirmStopAll(message: String, detail: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = detail
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Stop")
+        alert.buttons.first?.keyEquivalent = "\r"
+        return alert.runModal() == .alertSecondButtonReturn
+    }
 }

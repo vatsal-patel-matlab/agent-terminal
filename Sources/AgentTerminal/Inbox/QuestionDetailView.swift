@@ -19,8 +19,10 @@ struct QuestionDetailView: View {
             }
             HStack {
                 Button("Open tab", action: actions.openTab)
+                    .buttonStyle(DashboardButtonStyle(kind: .quiet))
                 Spacer()
                 Button("Send", action: actions.sendAnswer)
+                    .buttonStyle(DashboardButtonStyle(kind: .accent))
                     .disabled(!canSend)
             }
         }

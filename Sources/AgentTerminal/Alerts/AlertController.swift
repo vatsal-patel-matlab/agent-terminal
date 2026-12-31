@@ -69,6 +69,23 @@ final class AlertController: NSObject {
         )
     }
 
+    /// A health note is only a hint: one silent banner, never a sound.
+    func showHealth(pane: PaneID, text: String) {
+        let content = UNMutableNotificationContent()
+        content.title = placeOf(pane)
+        content.body = text
+        content.userInfo = ["pane": pane.rawValue.uuidString, "request": ""]
+        let request = UNNotificationRequest(
+            identifier: "health-\(pane.rawValue.uuidString)", content: content, trigger: nil
+        )
+        Task { [weak self] in
+            guard let self else { return }
+            let settings = await center.notificationSettings()
+            guard settings.authorizationStatus == .authorized else { return }
+            try? await center.add(request)
+        }
+    }
+
     /// After an answer, show the next held request of that pane without a sound.
     func showNext(in pane: PaneID, status: AgentStatus, text: String?) {
         guard !isOnScreen(pane), status.isWaitingOrAsking else { return }

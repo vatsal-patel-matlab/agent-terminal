@@ -19,7 +19,8 @@ extension WorkspaceController {
             let files = await GitRunner.shared.ignoredFiles(in: path)
             mergeSheet.present(
                 on: window, title: "Merge \(worktreeName(row.info)) into \(target)", checks: checks,
-                testsCommand: UserDefaults.standard.string(forKey: testKey(main)) ?? "", filesToDelete: files,
+                testsCommand: testCommand(for: main) ?? "", filesToDelete: files,
+                alsoContains: alsoContainsLine(for: path),
                 actions: MergeSheet.Actions(
                     runTests: { [weak self] command in self?.runTests(command, for: request) },
                     stopTests: { [weak self] in self?.testRunner.stop() },
@@ -78,6 +79,7 @@ extension WorkspaceController {
         Task {
             let outcome = await mergeController.merge(request, agents: workingAgents(request), cleanup: cleanup)
             gitMonitor?.paneFocused(model.focusedPane)
+            if outcome.succeeded { markMerged(worktree: request.worktree) }
             showGitNotice(outcome.message)
         }
     }
@@ -90,7 +92,11 @@ extension WorkspaceController {
         }
     }
 
-    private func testKey(_ main: String) -> String {
+    func testKey(_ main: String) -> String {
         "gitTestCommand.\(main)"
+    }
+
+    func testCommand(for main: String) -> String? {
+        UserDefaults.standard.string(forKey: testKey(main))
     }
 }

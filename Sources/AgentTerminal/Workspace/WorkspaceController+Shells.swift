@@ -21,6 +21,8 @@ extension WorkspaceController {
         startCommands[pane] = nil
         pendingTasks[pane] = nil
         store.remove(pane: pane)
+        lastMessages[pane] = nil
+        dashboard?.paneClosed(pane)
         session.terminateShell()
         Log.app.info("pane closed pane=\(pane, privacy: .public)")
     }
@@ -79,6 +81,7 @@ extension WorkspaceController {
     }
 
     func terminateAll() {
+        noteQuitting()
         testRunner.stop()
         Array(sessions.keys).forEach(endSession)
     }

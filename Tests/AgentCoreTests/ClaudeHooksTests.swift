@@ -213,6 +213,30 @@ import Testing
     #expect(try ClaudeHooks.removingConnection(from: start) == start)
 }
 
+@Test func oldConnectionIsOutdated() throws {
+    let connected = try ClaudeHooks.applyingConnection(to: "{}")
+    #expect(try ClaudeHooks.state(of: connected) == .connected)
+    var root = try #require(try JSONSerialization.jsonObject(with: Data(connected.utf8)) as? [String: Any])
+    var hooks = try #require(root["hooks"] as? [String: Any])
+    let groups = try #require(hooks["PreToolUse"] as? [[String: Any]])
+    hooks["PreToolUse"] = groups.filter { ($0["matcher"] as? String) != "^(?!AskUserQuestion$)" }
+    root["hooks"] = hooks
+    let old = String(decoding: try JSONSerialization.data(withJSONObject: root), as: UTF8.self)
+    #expect(try ClaudeHooks.state(of: old) == .outdated)
+}
+
+@Test func questionHasOneEntry() throws {
+    let questions = ClaudeHooks.entries.filter { $0.event == "PreToolUse" && $0.matcher == "AskUserQuestion" }
+    #expect(questions.count == 1)
+    #expect(questions[0].command.contains(AgentTerminalHook.canAnswerHeader))
+    let others = ClaudeHooks.entries.filter {
+        $0.event == "PreToolUse" && $0.matcher == "^(?!AskUserQuestion$)"
+    }
+    #expect(others.count == 1)
+    #expect(!others[0].command.contains(AgentTerminalHook.canAnswerHeader))
+    #expect(others[0].command.contains("-o /dev/null"))
+}
+
 private func slice(_ text: String, after: String, before: String) -> String? {
     guard let start = text.range(of: after), let end = text.range(of: before) else { return nil }
     return String(text[start.upperBound..<end.lowerBound])

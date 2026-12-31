@@ -29,6 +29,8 @@ protocol TabStripViewDelegate: AnyObject {
     func tabStripViewDidRequestNewTab(_ view: TabStripView)
     func tabStripViewDidRequestSplitRight(_ view: TabStripView)
     func tabStripViewDidRequestSplitDown(_ view: TabStripView)
+    func tabStripViewDidRequestAgents(_ view: TabStripView)
+    func tabStripView(_ view: TabStripView, didRequestGoal paneID: PaneID)
 }
 
 /// Tabs on the left with "+" right after the last one, split buttons on the right.
@@ -55,6 +57,9 @@ final class TabStripView: NSView {
     private var groupOutlines: [(view: NSView, tabs: Range<Int>)] = []
     private var tabWidth = Metrics.maxTabWidth
     private var focusedPane: PaneID?
+    private var agentsSelected = false
+    private let agentsButton = NSButton(title: "Agents  ⌘0", target: nil, action: nil)
+    private let agentsSeparator = NSView()
 
     private lazy var newTabButton = StripIconButton(symbol: "plus", label: "New Tab (⌘T)") { [weak self] in
         guard let self else { return }
@@ -82,7 +87,20 @@ final class TabStripView: NSView {
         gapMarker.wantsLayer = true
         gapMarker.layer?.backgroundColor = Theme.accent.cgColor
         gapMarker.isHidden = true
-        [scrollView, newTabButton, splitRightButton, splitDownButton, gapMarker].forEach(addSubview)
+        agentsButton.bezelStyle = .inline
+        agentsButton.isBordered = false
+        agentsButton.font = .systemFont(ofSize: 12, weight: .medium)
+        agentsButton.setAccessibilityLabel("Agents (⌘0)")
+        agentsButton.target = self
+        agentsButton.action = #selector(agentsClicked)
+        agentsSeparator.wantsLayer = true
+        agentsSeparator.layer?.backgroundColor = Theme.hairline.cgColor
+        [scrollView, newTabButton, splitRightButton, splitDownButton, gapMarker, agentsButton, agentsSeparator]
+            .forEach(addSubview)
+    }
+
+    @objc private func agentsClicked() {
+        delegate?.tabStripViewDidRequestAgents(self)
     }
 
     @available(*, unavailable)
@@ -91,7 +109,12 @@ final class TabStripView: NSView {
     }
 
     /// Reuses the tab views, so a title change cannot interrupt a click or a drag.
-    func reload(groups: [[TabItem]]) {
+    func reload(groups: [[TabItem]], agentsSelected: Bool = false) {
+        self.agentsSelected = agentsSelected
+        agentsButton.contentTintColor = agentsSelected ? Theme.text : Theme.mutedText
+        agentsButton.wantsLayer = true
+        agentsButton.layer?.cornerRadius = Theme.controlRadius
+        agentsButton.layer?.backgroundColor = (agentsSelected ? Theme.selectedTab : NSColor.clear).cgColor
         let items = groups.flatMap { $0 }
         while tabButtons.count > items.count {
             tabButtons.removeLast().removeFromSuperview()
@@ -103,7 +126,14 @@ final class TabStripView: NSView {
             tabButtons.append(button)
         }
         for (button, item) in zip(tabButtons, items) {
-            button.update(item)
+            var shown = item
+            if agentsSelected {
+                shown = TabItem(
+                    paneID: item.paneID, title: item.title, isFocused: false, isVisible: false,
+                    status: item.status, queueCount: item.queueCount, queuePaused: item.queuePaused
+                )
+            }
+            button.update(shown)
         }
         reloadOutlines(groupSizes: groups.map(\.count))
 
@@ -203,12 +233,16 @@ final class TabStripView: NSView {
 
         let newTabSpace = size + Metrics.gap * 3
         let leading = isFullScreen ? Metrics.margin : Metrics.windowButtons
-        let available = max(0, splitRightButton.frame.minX - leading - newTabSpace)
+        let agentsWidth: CGFloat = 92
+        agentsButton.frame = NSRect(x: leading, y: y, width: agentsWidth, height: size)
+        agentsSeparator.frame = NSRect(x: agentsButton.frame.maxX + 6, y: y + 6, width: 1, height: 16)
+        let tabsLeading = agentsSeparator.frame.maxX + 6
+        let available = max(0, splitRightButton.frame.minX - tabsLeading - newTabSpace)
         let count = CGFloat(max(tabButtons.count, 1))
         tabWidth = min(Metrics.maxTabWidth, max(Metrics.minTabWidth, (available / count).rounded(.down)))
         let contentWidth = tabWidth * CGFloat(tabButtons.count)
 
-        scrollView.frame = NSRect(x: leading, y: y, width: min(contentWidth, available), height: size)
+        scrollView.frame = NSRect(x: tabsLeading, y: y, width: min(contentWidth, available), height: size)
         tabContainer.frame = NSRect(x: 0, y: 0, width: contentWidth, height: size)
         for (index, button) in tabButtons.enumerated() {
             button.frame = NSRect(x: CGFloat(index) * tabWidth, y: 0, width: tabWidth - Metrics.gap, height: size)
@@ -261,5 +295,9 @@ extension TabStripView: TabButtonDelegate {
     func tabButton(_ button: TabButton, didDrop paneID: PaneID, at windowPoint: NSPoint) {
         showGapMarker(nil)
         delegate?.tabStripView(self, didDrop: paneID, at: dragLocation(at: windowPoint))
+    }
+
+    func tabButton(_ button: TabButton, didRequestGoal paneID: PaneID) {
+        delegate?.tabStripView(self, didRequestGoal: paneID)
     }
 }

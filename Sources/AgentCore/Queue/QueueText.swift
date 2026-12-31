@@ -44,10 +44,11 @@ public enum QueueText {
         return message.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?")
     }
 
+    public static func withoutPasteMarks(_ text: String) -> String {
+        text.replacingOccurrences(of: "</?pasted_content[^>]*>", with: "", options: .regularExpression)
+    }
+
     public static func normalize(_ text: String) -> String {
-        let stripped = text.replacingOccurrences(
-            of: "</?pasted_content[^>]*>", with: "", options: .regularExpression
-        )
-        return stripped.split { $0.isWhitespace || $0.isNewline }.joined(separator: " ")
+        withoutPasteMarks(text).split { $0.isWhitespace || $0.isNewline }.joined(separator: " ")
     }
 }

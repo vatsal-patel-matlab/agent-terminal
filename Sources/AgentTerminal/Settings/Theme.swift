@@ -10,7 +10,10 @@ enum Theme {
     static let selection = rgb(0x2E3650)
     static let hairline = NSColor.white.withAlphaComponent(0.08)
     static let hover = NSColor.white.withAlphaComponent(0.06)
+    static let selected = NSColor.white.withAlphaComponent(0.08)
     static let selectedTab = NSColor.white.withAlphaComponent(0.12)
+    static let raised = rgb(0x12151C)
+    static let activityRun = rgb(0x6FD0DC)
 
     static let paneRadius: CGFloat = 10
     static let controlRadius: CGFloat = 7

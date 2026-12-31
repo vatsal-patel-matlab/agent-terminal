@@ -18,7 +18,7 @@ final class WorkspaceController: NSObject {
     var composerDrafts: [PaneID: String] = [:]
     var editingPrompt: (pane: PaneID, id: UUID)?
 
-    private let tabStrip = TabStripView()
+    let tabStrip = TabStripView()
     let paneLayout = PaneLayoutView()
     private(set) lazy var gitPanel = GitPanelView(review: review.panel)
     weak var window: NSWindow?
@@ -37,6 +37,19 @@ final class WorkspaceController: NSObject {
     let mergeController = MergeController(runner: .shared)
     let testRunner = TestRunner()
     var isClaudeConnected: () -> Bool = { false }
+    /// The Agents page is in front of the terminals. Shells keep running.
+    var dashboardVisible = false
+    var dashboardReturnPane: PaneID?
+    /// Last Stop message of each pane, kept until the next one or until the pane closes.
+    var lastMessages: [PaneID: String] = [:]
+    var dashboard: DashboardController?
+    var handoffSheet: HandoffSheet?
+    var handoffSource: PaneID?
+    var onHealthNote: ((PaneID, String) -> Void)?
+    var pendingRemoteStart: Set<UUID> = []
+    /// A handoff starts in the worktree of the first agent, so it begins with that agent's commits.
+    var startFolders: [UUID: String] = [:]
+    private(set) var isQuitting = false
     /// Passed or not, by commit id.
     var testResults: [String: Bool] = [:]
     private var didBootstrap = false
@@ -58,8 +71,7 @@ final class WorkspaceController: NSObject {
         tabStrip.delegate = self
         paneLayout.delegate = self
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            self?.handleKeyDown(event)
-            return event
+            self?.handleKeyDown(event) == true ? nil : event
         }
     }
 
@@ -114,17 +126,18 @@ final class WorkspaceController: NSObject {
                 TabItem(
                     paneID: pane,
                     title: model.title(of: pane),
-                    isFocused: pane == model.focusedPane,
-                    isVisible: visible.contains(pane),
+                    isFocused: !dashboardVisible && pane == model.focusedPane,
+                    isVisible: !dashboardVisible && visible.contains(pane),
                     status: store.status(of: pane),
                     queueCount: queue.queue(of: pane).items.count,
                     queuePaused: queue.queue(of: pane).isPaused
                 )
             }
-        })
-        let rebuilt = paneLayout.show(model.selectedGroup)
-        window?.title = model.title(of: model.focusedPane)
-        if rebuilt || keyboardPane != model.focusedPane {
+        }, agentsSelected: dashboardVisible)
+        paneLayout.isHidden = dashboardVisible
+        let rebuilt = dashboardVisible ? false : paneLayout.show(model.selectedGroup)
+        window?.title = dashboardVisible ? "Agents" : model.title(of: model.focusedPane)
+        if !dashboardVisible, rebuilt || keyboardPane != model.focusedPane {
             keyboardPane = model.focusedPane
             focusedSession()?.focus()
         }
@@ -133,6 +146,7 @@ final class WorkspaceController: NSObject {
     // MARK: Tabs and splits
 
     func newTab() {
+        dashboardVisible = false
         let pane = PaneID()
         startSession(pane, directory: directoryForNewPane())
         model.addTab(pane)
@@ -163,6 +177,20 @@ final class WorkspaceController: NSObject {
         removePane(pane)
     }
 
+    /// Stop always asks, even when the shell looks idle. Never answers a waiting request.
+    func stopAgent(_ pane: PaneID) {
+        var detail = "The branch and its files stay. You find them in the Git panel."
+        let queued = queue.queue(of: pane).items.count
+        if queued > 0 {
+            detail += queued == 1 ? " 1 queued prompt will be lost." : " \(queued) queued prompts will be lost."
+        }
+        guard CloseConfirmation.confirmClose(
+            message: "Stop \"\(model.title(of: pane))\"?",
+            detail: detail
+        ) else { return }
+        removePane(pane)
+    }
+
     func removePane(_ pane: PaneID) {
         endSession(pane)
         model.close(pane)
@@ -179,9 +207,37 @@ final class WorkspaceController: NSObject {
     }
 
     func focusPane(_ pane: PaneID) {
+        dashboardVisible = false
         model.focus(pane)
         refreshAfterUserFocus()
     }
+
+    func toggleDashboard() {
+        if dashboardVisible {
+            dashboardVisible = false
+            if let pane = dashboardReturnPane, sessions[pane] != nil {
+                model.focus(pane)
+            }
+            dashboardReturnPane = nil
+        } else {
+            dashboardReturnPane = model.focusedPane
+            dashboardVisible = true
+        }
+        refreshAfterUserFocus()
+        refreshDashboard()
+    }
+
+    func showDashboard() {
+        if !dashboardVisible {
+            dashboardReturnPane = model.focusedPane
+            dashboardVisible = true
+        }
+        refreshAfterUserFocus()
+        refreshDashboard()
+    }
+
+    /// Filled in by DashboardController once the views exist.
+    var refreshDashboard: () -> Void = {}
 
     /// For clicks from outside the window. The pane may be closed by now.
     func openPane(_ pane: PaneID) {
@@ -197,8 +253,17 @@ final class WorkspaceController: NSObject {
         focusPane(pane)
     }
 
+    func noteQuitting() {
+        isQuitting = true
+    }
+
     func isOnScreen(_ pane: PaneID) -> Bool {
-        isWindowSeen && model.selectedGroup.paneIDs().contains(pane)
+        isWindowSeen && isInFront(pane)
+    }
+
+    /// The Agents page covers every terminal.
+    func isInFront(_ pane: PaneID) -> Bool {
+        !dashboardVisible && model.selectedGroup.paneIDs().contains(pane)
     }
 
     private var isWindowSeen: Bool {
@@ -217,16 +282,19 @@ final class WorkspaceController: NSObject {
 
     /// Focus can also move while the user is in another app. Then nothing was looked at.
     func refreshAfterUserFocus() {
-        if isWindowSeen {
+        if isWindowSeen, !dashboardVisible {
             store.handleViewed(pane: model.focusedPane)
             onLookedAt?(model.selectedGroup.paneIDs())
         }
         gitMonitor?.paneFocused(model.focusedPane)
         gitMonitor?.setVisibility(
-            visiblePanes: model.selectedGroup.paneIDs(), windowVisible: window?.occlusionState.contains(.visible) == true
+            visiblePanes: dashboardVisible ? [] : model.selectedGroup.paneIDs(),
+            windowVisible: window?.occlusionState.contains(.visible) == true
         )
         refreshUI()
         refreshGitPanel()
+        layoutGitPanel()
+        refreshDashboard()
     }
 
     func moveFocus(direction: FocusDirection) {
@@ -248,19 +316,21 @@ final class WorkspaceController: NSObject {
         refreshUI()
     }
 
-    private func handleKeyDown(_ event: NSEvent) {
-        if handleQueueKey(event) { return }
+    /// True when the key was used here and must not reach the view.
+    private func handleKeyDown(_ event: NSEvent) -> Bool {
+        if handleQueueKey(event) || handleDashboardKey(event) { return true }
         guard event.window === window,
               let session = focusedSession(),
               window?.firstResponder === session.terminalView,
               !session.terminalView.hasMarkedText(),
               let key = PaneKeyMapping.paneKey(from: event)
-        else { return }
+        else { return false }
         if key == .submit, !session.hasRunningCommand(), store.status(of: session.paneID) != .noAgent {
             store.handleProcessGone(pane: session.paneID)
-            return
+            return false
         }
         store.handleKey(key, pane: session.paneID)
         startCommands[session.paneID]?.noteUserTyped()
+        return false
     }
 }

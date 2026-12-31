@@ -23,8 +23,12 @@ public final class AgentStore {
     /// Counts up at each status change, so a smaller number means longer in that status.
     private var order: [PaneID: Int] = [:]
     private var lastOrder = 0
+    private var since: [PaneID: Date] = [:]
+    private let now: () -> Date
 
-    public init() {}
+    public init(now: @escaping () -> Date = Date.init) {
+        self.now = now
+    }
 
     public func add(pane: PaneID) {
         if agents[pane] != nil { return }
@@ -35,6 +39,7 @@ public final class AgentStore {
     public func remove(pane: PaneID) {
         guard let agent = agents.removeValue(forKey: pane) else { return }
         order[pane] = nil
+        since[pane] = nil
         Log.status.info("pane=\(pane, privacy: .public) removed")
         if agent.status != .noAgent {
             onChange?(StatusChange(pane: pane, from: agent.status, to: .noAgent))
@@ -43,6 +48,11 @@ public final class AgentStore {
 
     public func status(of pane: PaneID) -> AgentStatus {
         agents[pane]?.status ?? .noAgent
+    }
+
+    /// When the pane came into its status.
+    public func statusSince(of pane: PaneID) -> Date? {
+        since[pane]
     }
 
     /// Panes with an agent, longest in its status first.
@@ -129,6 +139,7 @@ public final class AgentStore {
             if !(from.isWaitingOrAsking && to.isWaitingOrAsking) {
                 lastOrder += 1
                 order[pane] = lastOrder
+                since[pane] = now()
             }
             onChange?(StatusChange(pane: pane, from: from, to: to, text: text))
         } else if wasUnread != agent.isUnread {

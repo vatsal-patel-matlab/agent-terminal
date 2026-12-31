@@ -15,6 +15,15 @@ public enum AgentTerminalHook {
 enum ToolName {
     static let question = "AskUserQuestion"
     static let plan = "ExitPlanMode"
+    static let helper = "Agent"
+    /// JavaScript regex: every tool name except AskUserQuestion.
+    static let everyToolExceptQuestion = "^(?!AskUserQuestion$)"
+}
+
+/// Limits for short tool fields kept on a hook event. Never file contents or command output.
+enum HookToolLimits {
+    static let fieldLimit = 200
+    static let exitCodePrefix = "Exit code "
 }
 
 public struct HookEvent: Equatable, Sendable {
@@ -23,12 +32,16 @@ public struct HookEvent: Equatable, Sendable {
     public let kind: Kind
     /// Short text for an alert. Passed on once, never kept or logged.
     public let alertText: String?
-    /// The submitted prompt. Passed on once, never kept or logged.
+    /// The submitted prompt. `ActivityLog` keeps it in memory for the conversation. Never logged.
     public let promptText: String?
-    /// Claude's last message on Stop. Passed on once, never kept or logged.
+    /// Claude's last message on Stop. Kept in memory until the pane closes. Never logged.
     public let lastMessage: String?
     /// Working folder from the hook. Empty or wrong type is ignored.
     public let workingDirectory: String?
+    /// Short tool fields only. File contents, edit text and command output are never kept.
+    public let tool: ToolFields
+    /// StopFailure error type, such as `rate_limit`. Other events leave this empty.
+    public let failureKind: String?
 
     public enum Kind: Equatable, Sendable {
         case sessionStart(source: String?)
@@ -66,7 +79,8 @@ public struct HookEvent: Equatable, Sendable {
 
     public init(
         sessionID: String, agentID: String?, kind: Kind, alertText: String? = nil,
-        promptText: String? = nil, lastMessage: String? = nil, workingDirectory: String? = nil
+        promptText: String? = nil, lastMessage: String? = nil, workingDirectory: String? = nil,
+        tool: ToolFields = ToolFields(), failureKind: String? = nil
     ) {
         self.sessionID = sessionID
         self.agentID = agentID
@@ -75,6 +89,8 @@ public struct HookEvent: Equatable, Sendable {
         self.promptText = promptText
         self.lastMessage = lastMessage
         self.workingDirectory = workingDirectory
+        self.tool = tool
+        self.failureKind = failureKind
     }
 
     public static func parse(_ data: Data) -> HookEvent? {
@@ -122,7 +138,9 @@ public struct HookEvent: Equatable, Sendable {
             alertText: AlertText.body(for: kind, fields: object),
             promptText: stringValue(object["prompt"]),
             lastMessage: stringValue(object["last_assistant_message"]),
-            workingDirectory: nonemptyString(object["cwd"])
+            workingDirectory: nonemptyString(object["cwd"]),
+            tool: ToolFields.parse(object, eventName: name),
+            failureKind: name == "StopFailure" ? shortField(object["error"]) : nil
         )
     }
 
@@ -135,6 +153,26 @@ public struct HookEvent: Equatable, Sendable {
         return text
     }
 
+    fileprivate static func shortField(_ value: Any?) -> String? {
+        guard let text = nonemptyString(value) else { return nil }
+        if text.count <= HookToolLimits.fieldLimit { return text }
+        return String(text.prefix(HookToolLimits.fieldLimit))
+    }
+
+    /// A tool failure keeps only the first useful line, never command output.
+    fileprivate static func firstUsefulLine(_ value: Any?) -> String? {
+        guard let text = nonemptyString(value) else { return nil }
+        var fallback: String?
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty { continue }
+            if fallback == nil { fallback = trimmed }
+            if trimmed.hasPrefix(HookToolLimits.exitCodePrefix) { continue }
+            return shortField(trimmed)
+        }
+        return shortField(fallback)
+    }
+
     /// A dev server or a watcher may run for ever, so it does not keep Claude "working".
     private static func hasWork(_ value: Any?) -> Bool {
         guard let tasks = value as? [Any] else { return false }
@@ -142,5 +180,74 @@ public struct HookEvent: Equatable, Sendable {
             let type = (task as? [String: Any])?["type"] as? String
             return type != "shell" && type != "monitor"
         }
+    }
+}
+
+/// The few tool fields the timeline needs. Contents of files and command output are dropped.
+public struct ToolFields: Equatable, Sendable {
+    public var name: String?
+    public var useID: String?
+    public var command: String?
+    public var filePath: String?
+    public var path: String?
+    public var pattern: String?
+    public var url: String?
+    public var query: String?
+    public var toolDescription: String?
+    public var durationMs: Int?
+    /// First useful line of a tool failure. Empty on other events.
+    public var error: String?
+    public var isBackground: Bool
+
+    public init(
+        name: String? = nil, useID: String? = nil, command: String? = nil, filePath: String? = nil,
+        path: String? = nil, pattern: String? = nil, url: String? = nil, query: String? = nil,
+        toolDescription: String? = nil, durationMs: Int? = nil, error: String? = nil,
+        isBackground: Bool = false
+    ) {
+        self.name = name
+        self.useID = useID
+        self.command = command
+        self.filePath = filePath
+        self.path = path
+        self.pattern = pattern
+        self.url = url
+        self.query = query
+        self.toolDescription = toolDescription
+        self.durationMs = durationMs
+        self.error = error
+        self.isBackground = isBackground
+    }
+
+    /// Path shown for a file tool: `file_path`, otherwise `path`.
+    public var shownPath: String? { filePath ?? path }
+
+    static func parse(_ object: [String: Any], eventName: String) -> ToolFields {
+        let input = object["tool_input"] as? [String: Any] ?? [:]
+        return ToolFields(
+            name: HookEvent.shortField(object["tool_name"]),
+            useID: nonempty(object["tool_use_id"]),
+            command: HookEvent.shortField(input["command"]),
+            filePath: HookEvent.shortField(input["file_path"]),
+            path: HookEvent.shortField(input["path"]),
+            pattern: HookEvent.shortField(input["pattern"]),
+            url: HookEvent.shortField(input["url"]),
+            query: HookEvent.shortField(input["query"]),
+            toolDescription: HookEvent.shortField(input["description"]),
+            durationMs: intValue(object["duration_ms"]),
+            error: eventName == "PostToolUseFailure" ? HookEvent.firstUsefulLine(object["error"]) : nil,
+            isBackground: (input["run_in_background"] as? Bool) == true
+        )
+    }
+
+    private static func nonempty(_ value: Any?) -> String? {
+        guard let text = value as? String, !text.isEmpty else { return nil }
+        return text
+    }
+
+    private static func intValue(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber { return number.intValue }
+        if let number = value as? Int { return number }
+        return nil
     }
 }

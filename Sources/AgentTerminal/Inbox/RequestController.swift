@@ -20,6 +20,7 @@ final class RequestController {
     private var held = HeldRequests()
     private var replies: [HeldRequest.ID: HookReply] = [:]
     var onChange: (() -> Void)?
+    var onAnswered: ((PaneID) -> Void)?
 
     init(store: AgentStore, isOnScreen: @escaping (PaneID) -> Bool) {
         self.store = store
@@ -115,6 +116,7 @@ final class RequestController {
         let stillWaiting = held.list.contains { $0.pane == request.pane && $0.agentID == request.agentID }
         store.handleAnswered(pane: request.pane, agentID: request.agentID, stillWaiting: stillWaiting)
         Log.inbox.info("answered pane=\(request.pane, privacy: .public) id=\(id.uuidString.prefix(8), privacy: .public)")
+        onAnswered?(request.pane)
         onChange?()
         return .sent
     }

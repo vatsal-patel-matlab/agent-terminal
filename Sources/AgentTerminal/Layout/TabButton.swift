@@ -8,6 +8,7 @@ protocol TabButtonDelegate: AnyObject {
     func tabButton(_ button: TabButton, didRename paneID: PaneID, title: String)
     func tabButton(_ button: TabButton, didDrag paneID: PaneID, to windowPoint: NSPoint)
     func tabButton(_ button: TabButton, didDrop paneID: PaneID, at windowPoint: NSPoint)
+    func tabButton(_ button: TabButton, didRequestGoal paneID: PaneID)
 }
 
 /// One tab. Click selects, double-click renames, drag moves it.
@@ -117,6 +118,21 @@ final class TabButton: HoverView {
 
     /// The tab bar sits in the title bar, where dragging would otherwise move the window.
     override var mouseDownCanMoveWindow: Bool { false }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard let item else { return }
+        let menu = NSMenu()
+        let goal = NSMenuItem(title: "Set goal…", action: #selector(askGoal), keyEquivalent: "")
+        goal.target = self
+        menu.addItem(goal)
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+        _ = item
+    }
+
+    @objc private func askGoal() {
+        guard let item else { return }
+        delegate?.tabButton(self, didRequestGoal: item.paneID)
+    }
 
     override func mouseDown(with event: NSEvent) {
         guard let item else { return }

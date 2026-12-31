@@ -35,6 +35,8 @@ public struct PromptQueue: Equatable, Sendable {
     private var confirmBy: Date?
     private var sentText: String?
     private var lastMessage: String?
+    /// The user had paused the queue before writing a message that goes out first.
+    private var pausesAfterMessage = false
 
     public init() {}
 
@@ -62,6 +64,20 @@ public struct PromptQueue: Equatable, Sendable {
             showsSendNow = true
         }
         return nil
+    }
+
+    /// A message for Claude. When Claude is ready it goes out now, before the queued prompts.
+    public mutating func say(
+        _ text: String, situation: PromptRule.Situation, now: Date
+    ) -> (problem: QueueText.Problem?, decision: Decision) {
+        let isReady = MessageDelivery(status: situation.status) == .now
+        if let problem = add(text, claudeReady: isReady) { return (problem, .none) }
+        // A prompt that may have arrived stays first, or it could be sent twice.
+        guard isReady, state != .sending, !items.contains(where: \.maybeSent) else { return (nil, .none) }
+        items.insert(items.removeLast(), at: 0)
+        pausesAfterMessage = pauseReason == Self.pausedByYou && items.count > 1
+        state = .waiting
+        return (nil, sendNow(situation: situation, now: now))
     }
 
     public mutating func edit(_ id: UUID, text: String) -> QueueText.Problem? {
@@ -197,8 +213,12 @@ public struct PromptQueue: Equatable, Sendable {
         self.sentText = nil
         confirmBy = nil
         sendAfter = nil
+        let staysPaused = pausesAfterMessage
+        pausesAfterMessage = false
         if items.isEmpty {
             clear()
+        } else if staysPaused {
+            pause(Self.pausedByYou)
         } else if goOn {
             state = .waiting
         }
@@ -223,5 +243,6 @@ public struct PromptQueue: Equatable, Sendable {
         confirmBy = nil
         sentText = nil
         lastMessage = nil
+        pausesAfterMessage = false
     }
 }

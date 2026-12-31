@@ -42,10 +42,11 @@ public struct WorkspaceModel: Equatable, Sendable {
         groups[index].updateRatio(splitBefore: pane, ratio: ratio)
     }
 
-    public mutating func addTab(_ pane: PaneID) {
+    /// A tab that opens by itself is not focused, so it does not take the keyboard.
+    public mutating func addTab(_ pane: PaneID, focused: Bool = true) {
         titles[pane] = unusedTitle()
         groups.append(PaneTree(initialPane: pane))
-        focus(pane)
+        if focused { focus(pane) }
     }
 
     public mutating func splitFocused(axis: SplitAxis, newPane: PaneID) {

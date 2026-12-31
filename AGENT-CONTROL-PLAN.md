@@ -3,6 +3,8 @@
 The feature after `GIT-DEVELOPMENT-PLAN.md`. `AGENTS.md` still applies in full.
 Build one sub-step (C1 to C8) at a time and do its test before the next one.
 
+**C9 (section 18) replaced the side panel of section 4.2 with a conversation. Where it differs from the text or the design file, C9 decides.**
+
 **The design is `design/agent-control.html`.** Open it in a browser and click through it. If a sketch or text here is unclear, the design decides how it looks and this file decides how it behaves.
 
 **What needs the Git plan:** C2 to C5 can be built without it. C6 needs G3, C7 needs G7, C8 needs G2.
@@ -90,6 +92,7 @@ Several in one slot: the lowest row of this table wins. Height and outline carry
 | Needs you | Waiting for permission, asking a question, failed |
 | Working | Working. A health note replaces the "now" line. |
 | Waiting to start | Tasks that have not started |
+| Stopped | Tasks that ran before and whose tab is closed |
 | Finished | Done, or Ready after at least one turn |
 
 - Empty sections are hidden.
@@ -140,7 +143,7 @@ Today the app asks for `PreToolUse` only for questions, so it learns about a too
 - "Running tests" is not guessed: the command itself is shown.
 - Steps of subagents are indented under "Asked a helper agent".
 - Paths are shown from the worktree on. Texts go through `VisibleText.show` and are cut at 200 characters.
-- **Never kept:** file contents, command output, or the text inside an edit.
+- **Never kept:** file contents, command output, or the text inside an edit. Since C9 your prompts and Claude's answers are kept, in memory only.
 - 500 entries per pane, in memory. Closing the pane deletes them.
 
 An `ActivityLog` in `AgentCore` keeps the entries. It holds no status; that stays in `AgentStore`.
@@ -220,7 +223,7 @@ This is the sheet from G3 with three more fields. Extend that one; do not build 
 
 | Condition | B starts when | B starts from |
 |---|---|---|
-| **After A is merged** (default) | You merged A in this app, or A's commits are found in the target branch | The current commit of the main folder, which now has A |
+| **After A is merged** (default) | You merged A in this app, or A's own commits are found in the target branch. A new branch without a commit does not count. | The current commit of the main folder, which now has A |
 | **After A passes its tests** | A is Done, everything is committed, and your test command (G7) succeeds for exactly that commit | A's branch, so B builds on A |
 
 - The second one needs a test command for the project. Without it the choice is off and says why.
@@ -296,8 +299,8 @@ A small script outside the repo, in `~/Desktop/agent-test`. The app does not cha
 
 **Tests:** `startAndEndBelongTogether`; `endWithoutStart` (old connection); `interruptEndsOpenSteps`; `parallelTools`; `everyToolKind`; `unknownToolIsFine`; `brokenFieldsAreFine`; `contentsAreNeverKept`; `sameKindIsGrouped`; `oldEntriesAreDropped`; `pulseSlots`; `failureWinsInASlot`; in `ClaudeHooksTests`: `oldConnectionIsOutdated`, `questionHasOneEntry`.
 
-- [ ] The new hook cannot give a decision
-- [ ] The log has no command and no path
+- [x] The new hook cannot give a decision
+- [x] The log has no command and no path
 
 ### C3 Dashboard
 
@@ -313,7 +316,7 @@ A small script outside the repo, in `~/Desktop/agent-test`. The app does not cha
 
 - [ ] Compare it with the design, side by side
 - [ ] Draw both other groupings and the narrow window, and show them to the user first
-- [ ] Done stays unread, and requests stay held, while only the dashboard is open
+- [x] Done stays unread, and requests stay held, while only the dashboard is open
 - [ ] Works with the keyboard only and with VoiceOver
 - [ ] 20 agents stay smooth
 
@@ -335,7 +338,7 @@ The closing itself is the `closeTab` that exists. Split its question from the cl
 
 **Tests:** `onlyTabsWithAnAgent`; `onlyTheChosenGroup`; `namesQueuedPrompts`; `nothingToStop`.
 
-- [ ] Cancel closes nothing
+- [x] Cancel closes nothing
 - [ ] Waiting requests are never answered by Stop
 
 ### C6 Tasks and groups
@@ -351,7 +354,7 @@ The closing itself is the `closeTab` that exists. Split its question from the cl
 
 **Tests, in temporary folders:** `savesAndLoads`; `brokenFileIsKept`; `oneBadTaskIsSkipped`; `newerVersionIsNotTouched`; `fileIsPrivate`; `nothingStartsAfterARestart`; `runningBecomesStopped`; `sameTaskNeverStartsTwice`; `emptyGoalDisappears`.
 
-- [ ] From Cmd+Shift+N to a working agent without touching the mouse
+- [x] From Cmd+Shift+N to a working agent without touching the mouse
 
 ### C7 Dependencies
 
@@ -367,7 +370,7 @@ The closing itself is the `closeTab` that exists. Split its question from the cl
 
 **Tests:** `everyPartCanBeOff`; `manyFilesAreCut`; `hiddenCharactersAreShown`; `tooLongIsRefused`; `summaryComesFromTheNextStop`; `otherProjectIsNotOffered`; `notSentKeepsTheText`.
 
-- [ ] The other agent gets exactly the text that was shown
+- [x] The other agent gets exactly the text that was shown
 
 **Finish:** search the log for a task text, a file name and a command: no hits.
 
@@ -430,3 +433,28 @@ Write its automatic tests first, then build and run them.
 Tick the finished boxes, tell me how to run the app, give me its rows
 of the hand-test table with anything you could not check, and stop.
 ```
+
+## 18. C9: Talk to an agent (asked for on 2026-12-31)
+
+**Why:** the page only offered to finish, merge or stop. You could not ask something, add a task, or run the work yourself first.
+
+| Part | Behaviour |
+|---|---|
+| Left | All agents, small: name, one line, time. The pulse only while something happens. |
+| Right | The conversation: your words, one bar for each step (click to open them), Claude's answer |
+| Message field | Claude is ready: goes out now, before queued prompts. Claude is busy: into the queue of its tab. After an error: "Open tab", because Claude can show a menu there. |
+| Try it | Runs your own command in the agent's folder, in a new tab. Remembered for each project. Empty: just a terminal. |
+| Merge | Stays a choice. "Close, keep the branch…" ends an agent without merging. |
+
+- Return in the list moves the cursor to the message field; Esc goes back. Return sends, Shift+Return makes a new line. Cmd+O opens the tab.
+- While you write, Cmd+Return sends your message and never allows a request.
+- Your own pause of the queue stays when you send a message. A prompt that may have arrived stays first.
+- Prompts and answers: in memory only, at most 20,000 characters each, never logged, gone when the tab closes.
+- Links in an answer open only websites.
+- **New agent sheet:** one large text field. Project, start and goal are small menus under it; "Start from" is part of the start menu. The branch name follows the task, is always free, and can be changed. This replaces the form in 8.2.
+- A stopped task says "Stopped", not "Waiting to start".
+
+- [x] Rules and tests (`DashboardControls`, `AgentTurn`, `ReplyText`, `PromptQueue.say`)
+- [x] The page, drawn with sample data in both widths, and its keys
+- [ ] By hand, with real Claude: ask, add a task while it works, answer a question, Try it
+- [ ] VoiceOver

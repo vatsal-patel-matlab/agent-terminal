@@ -55,6 +55,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let monitor = RepositoryMonitor(runner: .shared, store: store, panes: workspace)
         workspace.attachGitMonitor(monitor)
         connectInbox(store: store, workspace: workspace, hookServer: hookServer)
+        if let requests {
+            workspace.attachDashboard(requests: requests)
+        }
+        workspace.onHealthNote = { [weak alerts] pane, text in
+            alerts?.showHealth(pane: pane, text: text)
+        }
 
         let claudeConnection = ClaudeConnection()
         self.claudeConnection = claudeConnection
@@ -109,7 +115,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             requests?.release(panes)
             alerts?.remove(panes)
         }
-        workspace.queue.onChange = { [weak workspace] in workspace?.refreshUI() }
+        workspace.queue.onChange = { [weak workspace] in
+            workspace?.refreshUI()
+            workspace?.dashboard?.reload()
+        }
         workspace.queue.onPaused = { [weak workspace, weak alerts, weak store] pane, reason in
             guard let workspace, let store else { return }
             if QueueAlert.showsPausedAlert(
@@ -129,6 +138,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let pane = PaneID(uuidString: paneID), let event {
                 workspace?.queue.handle(pane: pane, event: event)
                 workspace?.gitHook(pane: pane, event: event)
+                workspace?.rememberLastMessage(pane: pane, event: event)
+                workspace?.handleDashboardHook(pane: pane, event: event)
             }
             self?.handlingHook = false
             if let change = self?.pendingChange {

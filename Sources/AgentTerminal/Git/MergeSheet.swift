@@ -19,7 +19,7 @@ final class MergeSheet: NSObject {
 
     /// Every button except Run and Stop closes the sheet first, and that ends running tests.
     func present(on window: NSWindow, title: String, checks: [MergeCheck], testsCommand: String,
-                 filesToDelete: [String]?, actions: Actions) {
+                 filesToDelete: [String]?, alsoContains: String? = nil, actions: Actions) {
         close()
         parent = window
         model = MergeFormModel()
@@ -27,6 +27,7 @@ final class MergeSheet: NSObject {
         model.checks = checks
         model.testsCommand = testsCommand
         model.filesToDelete = filesToDelete
+        model.alsoContains = alsoContains
         model.removeWorktree = filesToDelete != nil
         let closing: (@escaping () -> Void) -> Void = { [weak self] action in
             actions.stopTests()
@@ -72,6 +73,7 @@ final class MergeFormModel: ObservableObject {
     @Published var removeWorktree = true
     /// Nil when Git did not say which ignored files are there.
     @Published var filesToDelete: [String]?
+    @Published var alsoContains: String?
 }
 
 private struct MergeForm: View {
@@ -86,6 +88,9 @@ private struct MergeForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(model.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(nsColor: Theme.text))
+            if let extra = model.alsoContains {
+                Text(extra).font(.system(size: 12)).foregroundStyle(Color(nsColor: Theme.statusPermission))
+            }
             ForEach(Array(model.checks.enumerated()), id: \.offset) { _, check in
                 checkRow(check)
             }

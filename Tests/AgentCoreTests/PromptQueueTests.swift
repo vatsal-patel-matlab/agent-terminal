@@ -199,3 +199,51 @@ private func sendFirst(_ queue: inout PromptQueue, at time: Date = t0) -> Prompt
     #expect(queue.items.first?.maybeSent != true)
     #expect(queue.advance(now: t0.addingTimeInterval(6), situation: ready) == .none)
 }
+
+private func situation(_ status: AgentStatus) -> PromptRule.Situation {
+    var situation = ready
+    situation.status = status
+    return situation
+}
+
+@Test func messageGoesOutNowWhenClaudeIsReady() {
+    var queue = PromptQueue()
+    #expect(queue.say("Which port?", situation: ready, now: t0).decision == .send("Which port?"))
+    #expect(queue.say("  ", situation: ready, now: t0).problem == .empty)
+}
+
+@Test func messageWaitsWhileClaudeWorks() {
+    var queue = PromptQueue()
+    for status: AgentStatus in [.working, .waitingPermission, .askingQuestion] {
+        #expect(queue.say("later", situation: situation(status), now: t0).decision == .none)
+    }
+    #expect(sendFirst(&queue) == .send("later"))
+}
+
+@Test func answerGoesBeforeAQueueThatClaudeStoppedWithAQuestion() {
+    var queue = filled(["next task"])
+    queue.apply(event(.stop(hasBackgroundTasks: false), last: "Which port?"), now: t0)
+    _ = queue.advance(now: t0 + 1, situation: ready)
+    #expect(queue.pauseReason == PromptQueue.askedSomething)
+    #expect(queue.say("3000", situation: ready, now: t0 + 2).decision == .send("3000"))
+    queue.apply(event(.userPromptSubmit, prompt: "3000"), now: t0 + 3)
+    #expect(sendFirst(&queue, at: t0 + 4) == .send("next task"))
+}
+
+@Test func messageDoesNotEndYourPause() {
+    var queue = filled(["next task"])
+    queue.pauseByUser()
+    #expect(queue.say("hello", situation: ready, now: t0).decision == .send("hello"))
+    queue.apply(event(.userPromptSubmit, prompt: "hello"), now: t0 + 1)
+    #expect(queue.pauseReason == PromptQueue.pausedByYou)
+    #expect(queue.items.map(\.text) == ["next task"])
+}
+
+@Test func messageNeverPassesAPromptThatMayHaveArrived() {
+    var queue = filled(["one"])
+    _ = sendFirst(&queue)
+    _ = queue.advance(now: t0 + 9, situation: ready)
+    #expect(queue.say("two", situation: ready, now: t0 + 10).decision == .none)
+    #expect(queue.items.map(\.text) == ["one", "two"])
+    #expect(queue.items[0].maybeSent)
+}

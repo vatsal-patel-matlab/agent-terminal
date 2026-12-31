@@ -38,6 +38,16 @@ final class QueueController {
         return problem
     }
 
+    /// A message from the Agents page. Goes out now when Claude is ready.
+    func say(_ text: String, to pane: PaneID) -> QueueText.Problem? {
+        var queue = queues[pane] ?? PromptQueue()
+        let result = queue.say(text, situation: workspace.promptSituation(of: pane), now: Date())
+        guard result.problem == nil else { return result.problem }
+        queues[pane] = queue
+        apply(result.decision, pane: pane)
+        return nil
+    }
+
     func edit(_ id: UUID, text: String, pane: PaneID) -> QueueText.Problem? {
         let problem = queues[pane]?.edit(id, text: text)
         onChange?()

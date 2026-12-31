@@ -57,6 +57,23 @@ extension WorkspaceController: TabStripViewDelegate {
     func tabStripViewDidRequestSplitDown(_ view: TabStripView) {
         splitDown()
     }
+
+    func tabStripViewDidRequestAgents(_ view: TabStripView) {
+        toggleDashboard()
+    }
+
+    func tabStripView(_ view: TabStripView, didRequestGoal paneID: PaneID) {
+        let alert = NSAlert()
+        alert.messageText = "Goal for \(model.title(of: paneID))"
+        alert.informativeText = "A short name, such as Spring launch. Leave it empty for none."
+        let field = NSTextField(string: goal(of: paneID) ?? "")
+        field.frame = NSRect(x: 0, y: 0, width: 240, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        setGoal(field.stringValue, for: paneID)
+    }
 }
 
 extension WorkspaceController: PaneLayoutViewDelegate {

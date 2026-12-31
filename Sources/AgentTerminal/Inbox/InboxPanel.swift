@@ -14,7 +14,7 @@ final class InboxPanel: NSObject, NSWindowDelegate {
     private var model = InboxModel()
     private var keyMonitor: Any?
     private var tick: Timer?
-    private var allowLockedUntil = Date.distantPast
+    private var allowLock = AllowLock()
 
     init(
         requests: RequestController,
@@ -165,7 +165,7 @@ final class InboxPanel: NSObject, NSWindowDelegate {
     }
 
     private func allow() {
-        guard Date() >= allowLockedUntil, let id = model.selectedHeld else { return }
+        guard !allowLock.isLocked(at: Date()), let id = model.selectedHeld else { return }
         if case .question = requests.request(id)?.content {
             sendAnswer()
             return
@@ -198,9 +198,9 @@ final class InboxPanel: NSObject, NSWindowDelegate {
         if result == .noLongerWaiting {
             model.notice = "No longer waiting"
         } else {
-            allowLockedUntil = Date().addingTimeInterval(0.6)
+            allowLock.lock(at: Date())
             model.allowLocked = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + AllowLock.seconds + 0.05) { [weak self] in
                 self?.model.allowLocked = false
                 self?.reload()
             }

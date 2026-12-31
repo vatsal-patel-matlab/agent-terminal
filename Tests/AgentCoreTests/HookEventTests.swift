@@ -107,6 +107,68 @@ func onlyDevServersAndWatchersAreNotWork(types: [String], isWork: Bool) {
     #expect(event?.isMainAgent == true)
 }
 
+@Test func readsShortToolFieldsAndDropsContents() throws {
+    let event = try #require(parse([
+        "session_id": "abc123",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_1",
+        "tool_input": [
+            "command": "npm test",
+            "description": "Run tests",
+            "content": "SECRET",
+            "old_string": "SECRET",
+            "new_string": "SECRET",
+        ],
+    ]))
+    #expect(event.tool.name == "Bash")
+    #expect(event.tool.useID == "toolu_1")
+    #expect(event.tool.command == "npm test")
+    #expect(event.tool.toolDescription == "Run tests")
+    #expect(event.failureKind == nil)
+}
+
+@Test func readsFailureAndStopFailureError() throws {
+    let failed = try #require(parse([
+        "session_id": "abc123",
+        "hook_event_name": "PostToolUseFailure",
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_1",
+        "duration_ms": 12,
+        "error": "Exit code 1\nCannot find module",
+        "tool_input": ["command": "npm test"],
+    ]))
+    #expect(failed.tool.durationMs == 12)
+    #expect(failed.tool.error == "Cannot find module")
+    #expect(failed.failureKind == nil)
+
+    let stop = try #require(parse([
+        "session_id": "abc123",
+        "hook_event_name": "StopFailure",
+        "error": "rate_limit",
+        "error_details": "429 Too Many Requests",
+    ]))
+    #expect(stop.failureKind == "rate_limit")
+    #expect(stop.tool.error == nil)
+}
+
+@Test func brokenToolFieldsDoNotCrash() {
+    let event = parse([
+        "session_id": "abc123",
+        "hook_event_name": "PostToolUse",
+        "tool_name": 1,
+        "tool_use_id": ["x"],
+        "duration_ms": "slow",
+        "error": ["no"],
+        "tool_input": ["command": 9, "file_path": NSNull(), "path": true],
+    ])
+    #expect(event?.kind == .postToolUse)
+    #expect(event?.tool.name == nil)
+    #expect(event?.tool.useID == nil)
+    #expect(event?.tool.command == nil)
+    #expect(event?.tool.durationMs == nil)
+}
+
 struct EventSample: Sendable {
     let json: String
     let sessionID: String
