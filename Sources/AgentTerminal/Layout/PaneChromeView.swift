@@ -22,6 +22,17 @@ protocol PaneChromeViewDelegate: AnyObject {
     func paneChromeViewDidCloseComposer(_ view: PaneChromeView)
     func paneChromeView(_ view: PaneChromeView, didMovePrompt id: UUID, by offset: Int)
     func paneChromeViewSelectedPrompt(_ view: PaneChromeView) -> UUID?
+    func paneChromeViewGit(_ view: PaneChromeView) -> PaneGitBarState
+    func paneChromeViewDidRequestReview(_ view: PaneChromeView)
+    func paneChromeViewDidRequestNewTask(_ view: PaneChromeView)
+}
+
+struct PaneGitBarState {
+    var status: GitStatus?
+    var commitsAhead: Int
+    var sharedWith: String?
+    var inGitFolder: Bool
+    var visible: Bool
 }
 
 /// The rounded card around one terminal.
@@ -41,6 +52,8 @@ final class PaneChromeView: NSView {
     private let queueBar = QueueBarView()
     private let queueList = QueueListView()
     private let composer = QueueComposerView()
+    private let footer = PaneFooterView()
+    private var gitBar: GitBarView { footer.gitBar }
     private var status: AgentStatus = .noAgent
 
     private lazy var closeButton = StripIconButton(symbol: "xmark", label: "Close", pointSize: 9) { [weak self] in
@@ -62,9 +75,16 @@ final class PaneChromeView: NSView {
         borderView.wantsLayer = true
         borderView.layer?.cornerRadius = Theme.paneRadius
         addSubview(contentView)
-        addSubview(queueList)
-        addSubview(queueBar)
-        addSubview(composer)
+        footer.attach(queueBar: queueBar, queueList: queueList, composer: composer)
+        addSubview(footer)
+        gitBar.onReview = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidRequestReview(self)
+        }
+        gitBar.onNewTask = { [weak self] in
+            guard let self else { return }
+            delegate?.paneChromeViewDidRequestNewTask(self)
+        }
         queueBar.isHidden = true
         queueList.isHidden = true
         composer.isHidden = true
@@ -141,9 +161,21 @@ final class PaneChromeView: NSView {
             DoneRing.pulse(borderView.layer)
         }
         refreshQueue()
+        refreshGit()
         if iconChanged {
             needsLayout = true
         }
+    }
+
+    func refreshGit() {
+        let git = delegate?.paneChromeViewGit(self) ?? PaneGitBarState(
+            status: nil, commitsAhead: 0, sharedWith: nil, inGitFolder: false, visible: false
+        )
+        gitBar.update(
+            status: git.status, commitsAhead: git.commitsAhead, sharedWith: git.sharedWith,
+            inGitFolder: git.visible && git.inGitFolder
+        )
+        needsLayout = true
     }
 
     func refreshQueue() {
@@ -190,10 +222,12 @@ final class PaneChromeView: NSView {
         let barHeight: CGFloat = queue.items.isEmpty ? 0 : 28
         let listHeight: CGFloat = (delegate?.paneChromeViewQueueExpanded(self) == true && barHeight > 0)
             ? queueList.preferredHeight : 0
-        composer.frame = NSRect(x: 0, y: 0, width: bounds.width, height: composerHeight)
-        queueBar.frame = NSRect(x: 0, y: composerHeight, width: bounds.width, height: barHeight)
-        queueList.frame = NSRect(x: 0, y: composerHeight + barHeight, width: bounds.width, height: listHeight)
-        let bottom = Self.inset + composerHeight + barHeight + listHeight
+        composer.frame.size.height = composerHeight
+        queueBar.frame.size.height = barHeight
+        queueList.frame.size.height = listHeight
+        footer.frame = NSRect(x: 0, y: 0, width: bounds.width, height: footer.preferredHeight)
+        footer.needsLayout = true
+        let bottom = Self.inset + footer.preferredHeight
         if isSplit {
             contentView.frame = NSRect(
                 x: Self.inset,

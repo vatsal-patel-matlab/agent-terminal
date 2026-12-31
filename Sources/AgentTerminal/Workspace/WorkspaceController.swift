@@ -11,7 +11,7 @@ final class WorkspaceController: NSObject {
     var onLookedAt: (([PaneID]) -> Void)?
     var onPaneClosed: ((PaneID) -> Void)?
     let store: AgentStore
-    private let socketPath: String?
+    let socketPath: String?
     private(set) lazy var queue = QueueController(workspace: self)
     var expandedQueues: Set<PaneID> = []
     var composerPane: PaneID?
@@ -20,11 +20,34 @@ final class WorkspaceController: NSObject {
 
     private let tabStrip = TabStripView()
     let paneLayout = PaneLayoutView()
+    private(set) lazy var gitPanel = GitPanelView(review: review.panel)
     weak var window: NSWindow?
+    var gitMonitor: RepositoryMonitor?
+    var showGitBar = true
+    var gitPanelVisible = false
+    var gitPanelFillsWindow = false
+    var gitPanelWidth = WorkspaceController.gitPanelMinWidth
+    let review = ReviewController(loader: DiffLoader(runner: .shared))
+    /// What the review page follows: another tab or another folder moves it, a refresh does not.
+    var reviewSource: (pane: PaneID, worktree: String)?
+    var startCommands: [PaneID: StartCommand] = [:]
+    var pendingTasks: [PaneID: PendingGitTask] = [:]
+    let newTaskSheet = NewTaskSheet()
+    let mergeSheet = MergeSheet()
+    let mergeController = MergeController(runner: .shared)
+    let testRunner = TestRunner()
+    var isClaudeConnected: () -> Bool = { false }
+    /// Passed or not, by commit id.
+    var testResults: [String: Bool] = [:]
     private var didBootstrap = false
     private var keyMonitor: Any?
+    var paneLayoutTrailing: NSLayoutConstraint?
+    var gitPanelWidthConstraint: NSLayoutConstraint?
+    var gitPanelFillConstraint: NSLayoutConstraint?
+    static let gitPanelWidthKey = "gitPanelWidth"
+    static let gitPanelMinWidth: CGFloat = 340
 
-    private var homeDirectory: String {
+    var homeDirectory: String {
         FileManager.default.homeDirectoryForCurrentUser.path
     }
 
@@ -51,18 +74,30 @@ final class WorkspaceController: NSObject {
         self.window = window
         tabStrip.translatesAutoresizingMaskIntoConstraints = false
         paneLayout.translatesAutoresizingMaskIntoConstraints = false
+        gitPanel.translatesAutoresizingMaskIntoConstraints = false
+        gitPanel.isHidden = true
         content.addSubview(tabStrip)
         content.addSubview(paneLayout)
+        content.addSubview(gitPanel)
+        gitPanelWidth = max(Self.gitPanelMinWidth, CGFloat(UserDefaults.standard.double(forKey: Self.gitPanelWidthKey)))
         NSLayoutConstraint.activate([
             tabStrip.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             tabStrip.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             tabStrip.topAnchor.constraint(equalTo: content.topAnchor),
             tabStrip.heightAnchor.constraint(equalToConstant: TabStripView.height),
             paneLayout.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            paneLayout.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             paneLayout.topAnchor.constraint(equalTo: tabStrip.bottomAnchor),
             paneLayout.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            gitPanel.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            gitPanel.topAnchor.constraint(equalTo: tabStrip.bottomAnchor),
+            gitPanel.bottomAnchor.constraint(equalTo: content.bottomAnchor),
         ])
+        paneLayoutTrailing = paneLayout.trailingAnchor.constraint(equalTo: content.trailingAnchor)
+        paneLayoutTrailing?.isActive = true
+        gitPanelWidthConstraint = gitPanel.widthAnchor.constraint(equalToConstant: gitPanelWidth)
+        gitPanelWidthConstraint?.isActive = true
+        gitPanelFillConstraint = gitPanel.leadingAnchor.constraint(equalTo: content.leadingAnchor)
+        connectGitPanel()
     }
 
     func bootstrapIfNeeded() {
@@ -181,12 +216,17 @@ final class WorkspaceController: NSObject {
     }
 
     /// Focus can also move while the user is in another app. Then nothing was looked at.
-    private func refreshAfterUserFocus() {
+    func refreshAfterUserFocus() {
         if isWindowSeen {
             store.handleViewed(pane: model.focusedPane)
             onLookedAt?(model.selectedGroup.paneIDs())
         }
+        gitMonitor?.paneFocused(model.focusedPane)
+        gitMonitor?.setVisibility(
+            visiblePanes: model.selectedGroup.paneIDs(), windowVisible: window?.occlusionState.contains(.visible) == true
+        )
         refreshUI()
+        refreshGitPanel()
     }
 
     func moveFocus(direction: FocusDirection) {
@@ -208,82 +248,6 @@ final class WorkspaceController: NSObject {
         refreshUI()
     }
 
-    // MARK: Shells
-
-    private func startSession(_ pane: PaneID, directory: String) {
-        let session = TerminalPaneSession(paneID: pane, startDirectory: directory, socketPath: socketPath)
-        session.delegate = self
-        sessions[pane] = session
-        store.add(pane: pane)
-        session.startShell()
-        Log.app.info("pane opened pane=\(pane, privacy: .public)")
-    }
-
-    private func endSession(_ pane: PaneID) {
-        guard let session = sessions.removeValue(forKey: pane) else { return }
-        onPaneClosed?(pane)
-        store.remove(pane: pane)
-        session.terminateShell()
-        Log.app.info("pane closed pane=\(pane, privacy: .public)")
-    }
-
-    func promptSituation(of pane: PaneID) -> PromptRule.Situation {
-        let session = sessions[pane]
-        return PromptRule.Situation(
-            paneOpen: session != nil,
-            status: store.status(of: pane),
-            hasRunningCommand: session?.hasRunningCommand() ?? false,
-            bracketedPaste: session?.bracketedPasteMode ?? false,
-            hasUnsentText: store.hasUnsentText(in: pane)
-        )
-    }
-
-    /// Used by the queue. It never shows a window and never sends twice.
-    func trySendPrompt(_ text: String, to pane: PaneID) -> Bool {
-        let situation = promptSituation(of: pane)
-        guard PromptRule.maySend(text, in: situation), let session = sessions[pane] else { return false }
-        PromptSender.send(PromptRule.cleaned(text), to: session.terminalView)
-        return true
-    }
-
-    func sendPrompt(_ text: String, to pane: PaneID) {
-        let situation = promptSituation(of: pane)
-        if trySendPrompt(text, to: pane) {
-            return
-        }
-        if sessions[pane] != nil {
-            openPane(pane)
-        } else {
-            showMainWindow()
-        }
-        PromptProblem.show(reason: PromptRule.reason(text, in: situation) ?? "Claude is not ready for a prompt.", text: text)
-    }
-
-    func folder(of pane: PaneID) -> String {
-        sessions[pane]?.currentWorkingDirectory() ?? ""
-    }
-
-    func showMainWindow() {
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
-    private func directoryForNewPane() -> String {
-        focusedSession()?.currentWorkingDirectory() ?? homeDirectory
-    }
-
-    private func focusedSession() -> TerminalPaneSession? {
-        sessions[model.focusedPane]
-    }
-
-    func anyRunningCommand() -> Bool {
-        sessions.values.contains { $0.hasRunningCommand() }
-    }
-
-    func terminateAll() {
-        Array(sessions.keys).forEach(endSession)
-    }
-
     private func handleKeyDown(_ event: NSEvent) {
         if handleQueueKey(event) { return }
         guard event.window === window,
@@ -297,6 +261,6 @@ final class WorkspaceController: NSObject {
             return
         }
         store.handleKey(key, pane: session.paneID)
+        startCommands[session.paneID]?.noteUserTyped()
     }
 }
-

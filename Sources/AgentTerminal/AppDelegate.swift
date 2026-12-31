@@ -52,11 +52,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let workspace = WorkspaceController(store: store, socketPath: hookServer.socketPath)
         self.workspace = workspace
         workspace.attach(to: window)
+        let monitor = RepositoryMonitor(runner: .shared, store: store, panes: workspace)
+        workspace.attachGitMonitor(monitor)
         connectInbox(store: store, workspace: workspace, hookServer: hookServer)
 
         let claudeConnection = ClaudeConnection()
         self.claudeConnection = claudeConnection
-        claudeConnection.onConnected = { Task { await AlertPermission.askIfUndecided() } }
+        workspace.isClaudeConnected = { [weak claudeConnection] in claudeConnection?.isConnected == true }
+        claudeConnection.onConnected = {
+            Task { await AlertPermission.askIfUndecided() }
+        }
         claudeConnection.checkAtStart()
         guard let inbox else { return }
         let menuTarget = AppMenuTarget(workspace: workspace, claudeConnection: claudeConnection, inbox: inbox)
@@ -123,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let event = requests?.handle(paneIDText: paneID, body: body, canAnswer: canAnswer, reply: reply)
             if let pane = PaneID(uuidString: paneID), let event {
                 workspace?.queue.handle(pane: pane, event: event)
+                workspace?.gitHook(pane: pane, event: event)
             }
             self?.handlingHook = false
             if let change = self?.pendingChange {

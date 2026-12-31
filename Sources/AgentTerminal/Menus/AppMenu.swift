@@ -35,6 +35,10 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
     @objc func nextWaitingAgent(_ sender: Any?) { workspace.focusNextWaitingAgent() }
     @objc func showInbox(_ sender: Any?) { inbox.toggle() }
     @objc func addToQueue(_ sender: Any?) { workspace.openQueueComposer() }
+    @objc func newAgentTask(_ sender: Any?) { workspace.presentNewTask() }
+    @objc func toggleGitPanel(_ sender: Any?) { workspace.toggleGitPanel() }
+    @objc func fillGitPanel(_ sender: Any?) { workspace.toggleGitFill() }
+    @objc func toggleGitBar(_ sender: Any?) { workspace.toggleGitBar() }
     @objc func showNotificationSettings(_ sender: Any?) { Task { await AlertPermission.presentFromMenu() } }
     @objc func connectClaude(_ sender: Any?) { claudeConnection.presentConnect() }
     @objc func disconnectClaude(_ sender: Any?) { claudeConnection.presentDisconnect() }
@@ -72,6 +76,7 @@ enum AppMenu {
         let menu = NSMenu(title: "Shell")
         item.submenu = menu
         menu.addItem(targetItem(menuTarget, title: "New Tab", action: #selector(AppMenuTarget.newTab(_:)), key: "t"))
+        menu.addItem(targetItem(menuTarget, title: "New Agent Task", action: #selector(AppMenuTarget.newAgentTask(_:)), key: "N", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Close Tab", action: #selector(AppMenuTarget.closeTab(_:)), key: "w"))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Split Right", action: #selector(AppMenuTarget.splitRight(_:)), key: "d"))
@@ -112,6 +117,9 @@ enum AppMenu {
         menu.addItem(targetItem(menuTarget, title: "Next Waiting Agent", action: #selector(AppMenuTarget.nextWaitingAgent(_:)), key: "A", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Inbox", action: #selector(AppMenuTarget.showInbox(_:)), key: "I", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Add to Prompt Queue", action: #selector(AppMenuTarget.addToQueue(_:)), key: "\r", modifiers: [.command, .shift]))
+        menu.addItem(targetItem(menuTarget, title: "Git Panel", action: #selector(AppMenuTarget.toggleGitPanel(_:)), key: "R", modifiers: [.command, .shift]))
+        menu.addItem(targetItem(menuTarget, title: "Fill Git Panel", action: #selector(AppMenuTarget.fillGitPanel(_:)), key: "\r", modifiers: [.command, .option]))
+        menu.addItem(targetItem(menuTarget, title: "Show Git Bar", action: #selector(AppMenuTarget.toggleGitBar(_:)), key: ""))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Move Tab Left", action: #selector(AppMenuTarget.moveTabLeft(_:)), key: ""))
         menu.addItem(targetItem(menuTarget, title: "Move Tab Right", action: #selector(AppMenuTarget.moveTabRight(_:)), key: ""))

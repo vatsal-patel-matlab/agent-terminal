@@ -30,6 +30,9 @@ protocol PaneLayoutViewDelegate: AnyObject {
     func paneLayoutView(_ view: PaneLayoutView, composerChanged text: String, paneID: PaneID)
     func paneLayoutView(_ view: PaneLayoutView, didCloseComposer paneID: PaneID)
     func paneLayoutView(_ view: PaneLayoutView, didMovePrompt id: UUID, by offset: Int, paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, gitOf paneID: PaneID) -> PaneGitBarState
+    func paneLayoutView(_ view: PaneLayoutView, didRequestReview paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, didRequestNewTask paneID: PaneID)
 }
 
 @MainActor
@@ -251,6 +254,20 @@ extension PaneLayoutView: PaneChromeViewDelegate {
 
     func paneChromeViewSelectedPrompt(_ view: PaneChromeView) -> UUID? {
         view.selectedPrompt
+    }
+
+    func paneChromeViewGit(_ view: PaneChromeView) -> PaneGitBarState {
+        delegate?.paneLayoutView(self, gitOf: view.paneID) ?? PaneGitBarState(
+            status: nil, commitsAhead: 0, sharedWith: nil, inGitFolder: false, visible: false
+        )
+    }
+
+    func paneChromeViewDidRequestReview(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didRequestReview: view.paneID)
+    }
+
+    func paneChromeViewDidRequestNewTask(_ view: PaneChromeView) {
+        delegate?.paneLayoutView(self, didRequestNewTask: view.paneID)
     }
 }
 

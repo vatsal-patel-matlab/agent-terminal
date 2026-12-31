@@ -27,6 +27,8 @@ public struct HookEvent: Equatable, Sendable {
     public let promptText: String?
     /// Claude's last message on Stop. Passed on once, never kept or logged.
     public let lastMessage: String?
+    /// Working folder from the hook. Empty or wrong type is ignored.
+    public let workingDirectory: String?
 
     public enum Kind: Equatable, Sendable {
         case sessionStart(source: String?)
@@ -64,7 +66,7 @@ public struct HookEvent: Equatable, Sendable {
 
     public init(
         sessionID: String, agentID: String?, kind: Kind, alertText: String? = nil,
-        promptText: String? = nil, lastMessage: String? = nil
+        promptText: String? = nil, lastMessage: String? = nil, workingDirectory: String? = nil
     ) {
         self.sessionID = sessionID
         self.agentID = agentID
@@ -72,6 +74,7 @@ public struct HookEvent: Equatable, Sendable {
         self.alertText = alertText
         self.promptText = promptText
         self.lastMessage = lastMessage
+        self.workingDirectory = workingDirectory
     }
 
     public static func parse(_ data: Data) -> HookEvent? {
@@ -118,7 +121,8 @@ public struct HookEvent: Equatable, Sendable {
             sessionID: sessionID, agentID: agentID, kind: kind,
             alertText: AlertText.body(for: kind, fields: object),
             promptText: stringValue(object["prompt"]),
-            lastMessage: stringValue(object["last_assistant_message"])
+            lastMessage: stringValue(object["last_assistant_message"]),
+            workingDirectory: nonemptyString(object["cwd"])
         )
     }
 

@@ -83,6 +83,18 @@ extension WorkspaceController: PaneLayoutViewDelegate {
     func paneLayoutView(_ view: PaneLayoutView, didResizeSplitBefore paneID: PaneID, ratio: Double) {
         model.updateRatio(splitBefore: paneID, ratio: ratio)
     }
+
+    func paneLayoutView(_ view: PaneLayoutView, gitOf paneID: PaneID) -> PaneGitBarState {
+        gitBarState(for: paneID)
+    }
+
+    func paneLayoutView(_ view: PaneLayoutView, didRequestReview paneID: PaneID) {
+        openReview(for: paneID)
+    }
+
+    func paneLayoutView(_ view: PaneLayoutView, didRequestNewTask paneID: PaneID) {
+        presentNewTask()
+    }
 }
 
 extension WorkspaceController: TerminalPaneSessionDelegate {

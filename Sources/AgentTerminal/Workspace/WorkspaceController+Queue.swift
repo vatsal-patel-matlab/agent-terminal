@@ -20,10 +20,16 @@ extension WorkspaceController {
     func confirmQuit() -> Bool {
         let running = anyRunningCommand()
         let queued = queue.queuedCount
-        guard running || queued > 0 else { return true }
+        let comments = review.commentCount
+        guard running || queued > 0 || comments > 0 else { return true }
+        var detail = CloseConfirmation.detail(running: running, queued: queued, tabs: queue.tabsWithQueue)
+        if comments > 0 {
+            let extra = comments == 1 ? "1 unsent review comment will be lost." : "\(comments) unsent review comments will be lost."
+            detail = detail.isEmpty ? extra : "\(detail) \(extra)"
+        }
         return CloseConfirmation.confirmClose(
             message: "Quit Agent Terminal?",
-            detail: CloseConfirmation.detail(running: running, queued: queued, tabs: queue.tabsWithQueue)
+            detail: detail
         )
     }
 

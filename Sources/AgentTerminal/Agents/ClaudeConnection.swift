@@ -17,6 +17,8 @@ final class ClaudeConnection: NSObject {
 
     /// True when the entries come from an older version of the app, so they cannot carry answers.
     private(set) var needsUpdate = false
+    /// True when our hooks are in the settings file. New Task needs this.
+    private(set) var isConnected = false
 
     /// Only reads. The file is never written without a click.
     func checkAtStart() {
@@ -25,6 +27,7 @@ final class ClaudeConnection: NSObject {
             let state = try? ClaudeSettingsFile(fileURL: url, now: Date()).prepare(connecting: true).state
             DispatchQueue.main.async {
                 self?.needsUpdate = state == .outdated
+                self?.isConnected = state == .connected || state == .outdated
                 if state == .connected || state == .outdated {
                     self?.onConnected?()
                 }
@@ -207,6 +210,7 @@ final class ClaudeConnection: NSObject {
                 try pending.file.apply(pending.prepared)
                 DispatchQueue.main.async {
                     self?.needsUpdate = false
+                    self?.isConnected = pending.connecting
                     if pending.connecting {
                         Log.settings.info("connected")
                     } else {

@@ -28,6 +28,11 @@ let package = Package(
             dependencies: ["AgentCore"],
             path: "Tests/AgentCoreTests"
         ),
+        .testTarget(
+            name: "AgentTerminalTests",
+            dependencies: ["AgentTerminal", "AgentCore"],
+            path: "Tests/AgentTerminalTests"
+        ),
     ],
     swiftLanguageModes: [.v5]
 )

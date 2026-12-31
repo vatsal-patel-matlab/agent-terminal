@@ -23,6 +23,8 @@ enum PromptSender {
 }
 
 enum PromptProblem {
+    static let notReady = "Claude is not ready for a prompt."
+
     static func show(reason: String, text: String) {
         let alert = NSAlert()
         alert.messageText = reason

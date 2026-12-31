@@ -21,7 +21,9 @@ Status on 2026-12-31: steps 1 to 5 are built. The user tried steps 4 and 5 and s
 | 11 | Saved layouts | 7 |
 | 12 | Command palette, custom shortcuts, one shareable settings file | 7 |
 
-**Not in version 1:** worktrees, diff panel, conflict warnings, restoring Claude chats after a restart, cost tracking, phone alerts, and agents other than Claude Code. In other agents' tabs you get a normal terminal with no status.
+**Next, before steps 6 and 7:** Git and parallel work (worktrees, status, diff, review, merge, conflict warnings). See `GIT-DEVELOPMENT-PLAN.md`. Then agent control (dashboard, timeline, health, tasks, handoff): see `AGENT-CONTROL-PLAN.md`.
+
+**Not in version 1:** restoring Claude chats after a restart, cost tracking, phone alerts, and agents other than Claude Code. In other agents' tabs you get a normal terminal with no status.
 
 ## Checked on this Mac
 
