@@ -2,7 +2,7 @@
 
 A Mac terminal for running several Claude Code agents at once. It tells you which agent needs you and lets you answer without hunting for the tab. "Agent Terminal" is a working name.
 
-Status on 2026-12-30: steps 1 to 3 are done. Steps 4 and 5 are built and waiting for the hand tests (see `STEP-4-PLAN.md` and `STEP-5-PLAN.md`). Coding rules are in `AGENTS.md`.
+Status on 2026-12-31: steps 1 to 5 are built. The user tried steps 4 and 5 and said they mostly work; the full hand-test tables were not confirmed (see `STEP-4-PLAN.md` and `STEP-5-PLAN.md`). Coding rules are in `AGENTS.md`.
 
 ## What is in version 1
 
@@ -267,9 +267,9 @@ Make your own extra backup first: `cp ~/.claude/settings.json ~/Desktop/claude-s
 **Do first:** hold one real permission request, then release it with an empty reply. Check that Claude's normal prompt appears and works. If not, stop and tell the user.
 
 **Build**
-- [ ] 4a: Hold and release requests
-- [ ] 4b: Inbox with Allow, Deny and question answers
-- [ ] 4c: Allow, Deny, Answer and Reply on notifications
+- [x] 4a: Hold and release requests
+- [x] 4b: Inbox with Allow, Deny and question answers
+- [x] 4c: Allow, Deny, Answer and Reply on notifications
 
 **Details: holding**
 - Hold `PermissionRequest`, and `PreToolUse` for `AskUserQuestion`. Every other event gets an immediate empty reply.
@@ -330,9 +330,9 @@ Detailed plan: `STEP-5-PLAN.md`. If the two disagree, follow that file.
 **Goal:** line up the next tasks, and they run in order.
 
 **Build**
-- [ ] Queue panel for each pane (Cmd+Shift+Return adds a prompt)
-- [ ] Add, edit, reorder, remove, pause and resume
-- [ ] Number of queued prompts on the tab
+- [x] Queue panel for each pane (Cmd+Shift+Return adds a prompt)
+- [x] Add, edit, reorder, remove, pause and resume
+- [x] Number of queued prompts on the tab
 
 **Details**
 - Send only on a real Done event, never just because the agent looks quiet. If Claude is already Ready when a prompt is added, offer "Send now".

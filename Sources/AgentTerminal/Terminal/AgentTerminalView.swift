@@ -28,6 +28,7 @@ final class AgentTerminalView: LocalProcessTerminalView {
         getTerminal().setCursorStyle(.steadyBlock)
         ignoreProgressReports()
         hideScrollerIfUnused()
+        acceptDrops()
     }
 
     /// SwiftTerm draws a blue line for these (OSC 9;4). The status icon already shows that Claude works.

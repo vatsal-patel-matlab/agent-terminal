@@ -6,13 +6,19 @@ enum PromptSender {
     static let returnDelay: TimeInterval = 0.1
 
     static func send(_ text: String, to view: AgentTerminalView) {
-        var bytes = EscapeSequences.bracketedPasteStart
-        bytes.append(contentsOf: text.utf8)
-        bytes.append(contentsOf: EscapeSequences.bracketedPasteEnd)
-        view.send(data: bytes[...])
+        paste(text, to: view)
         DispatchQueue.main.asyncAfter(deadline: .now() + returnDelay) {
             view.send(data: [0x0d][...])
         }
+    }
+
+    /// Without Return. The text must have no control characters.
+    static func paste(_ text: String, to view: AgentTerminalView) {
+        let isBlock = view.getTerminal().bracketedPasteMode
+        var bytes = isBlock ? EscapeSequences.bracketedPasteStart : []
+        bytes.append(contentsOf: text.utf8)
+        bytes.append(contentsOf: isBlock ? EscapeSequences.bracketedPasteEnd : [])
+        view.send(data: bytes[...])
     }
 }
 

@@ -45,6 +45,7 @@ final class TabButton: HoverView {
     func update(_ item: TabItem) {
         guard item != self.item else { return }
         let iconChanged = (self.item?.status == .noAgent) != (item.status == .noAgent)
+        let justFinished = item.status == .done && self.item?.paneID == item.paneID && self.item?.status != .done
         self.item = item
         label.stringValue = item.title
         statusIcon.update(item.status)
@@ -62,6 +63,10 @@ final class TabButton: HoverView {
         setAccessibilityLabel(spoken)
         setAccessibilityValue(item.isFocused)
         appearanceDidChange()
+        DoneRing.update(layer, status: item.status, width: 1.5, otherwise: (.clear, 0))
+        if justFinished {
+            DoneRing.pulse(layer)
+        }
         if iconChanged {
             needsLayout = true
         }

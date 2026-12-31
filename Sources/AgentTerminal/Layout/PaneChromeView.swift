@@ -61,7 +61,6 @@ final class PaneChromeView: NSView {
         titleLabel.lineBreakMode = .byTruncatingTail
         borderView.wantsLayer = true
         borderView.layer?.cornerRadius = Theme.paneRadius
-        borderView.layer?.borderWidth = 1
         addSubview(contentView)
         addSubview(queueList)
         addSubview(queueBar)
@@ -132,11 +131,15 @@ final class PaneChromeView: NSView {
 
     func update(title: String, focused: Bool, status: AgentStatus) {
         let iconChanged = (self.status == .noAgent) != (status == .noAgent)
+        let justFinished = status == .done && self.status != .done
         self.status = status
         titleLabel.stringValue = title
         titleLabel.textColor = focused ? Theme.text : Theme.mutedText
         statusIcon.update(status)
-        borderView.layer?.borderColor = borderColor(focused: focused).cgColor
+        DoneRing.update(borderView.layer, status: status, width: 3, otherwise: (borderColor(focused: focused), 1))
+        if justFinished {
+            DoneRing.pulse(borderView.layer)
+        }
         refreshQueue()
         if iconChanged {
             needsLayout = true
