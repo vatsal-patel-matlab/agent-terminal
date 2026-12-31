@@ -1,5 +1,5 @@
 public enum DashboardAction: String, Equatable, Sendable {
-    case openTab, tryIt, review, merge, handOff, stop, startNow, edit, remove, reopen
+    case openTab, tryIt, moveToCopy, handOff, stop, startNow, edit, remove, reopen, removeWorktree
 }
 
 /// Which buttons the Agents page offers for one agent or task.
@@ -9,11 +9,15 @@ public struct DashboardControls: Equatable, Sendable {
     /// In the menu behind them.
     public var more: [DashboardAction]
 
-    public static func agent(isFinished: Bool, inGit: Bool, hasOwnBranch: Bool) -> DashboardControls {
-        var shown: [DashboardAction] = [.openTab, .tryIt]
-        if inGit { shown.append(.review) }
-        if isFinished, hasOwnBranch { shown.append(.merge) }
-        return DashboardControls(shown: shown, more: [.handOff, .stop])
+    /// Changes have their own page, and merging is the next step of the branch.
+    public static func agent(isStarting: Bool, canMove: Bool = false) -> DashboardControls {
+        guard !isStarting else { return DashboardControls(shown: [.openTab], more: [.stop]) }
+        return DashboardControls(shown: [.tryIt, .openTab], more: (canMove ? [.moveToCopy] : []) + [.handOff, .stop])
+    }
+
+    /// A worktree in which no agent works.
+    public static func worktree(hasTab: Bool) -> DashboardControls {
+        DashboardControls(shown: hasTab ? [.reopen, .openTab] : [.reopen], more: [.removeWorktree])
     }
 
     public static func task(isStopped: Bool, canReopen: Bool) -> DashboardControls {
@@ -22,7 +26,7 @@ public struct DashboardControls: Equatable, Sendable {
     }
 }
 
-/// What happens to a message that is written on the Agents page.
+/// What happens to a message that the app writes to Claude.
 public enum MessageDelivery: Equatable, Sendable {
     case now
     case afterThisTurn

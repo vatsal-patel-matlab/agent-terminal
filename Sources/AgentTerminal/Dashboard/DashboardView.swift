@@ -2,16 +2,13 @@ import AgentCore
 import AppKit
 import SwiftUI
 
-enum DashboardFocus: Hashable {
-    case list
-    case message
-}
-
 /// The Agents page: everyone on the left, the chosen one on the right.
 struct DashboardView: View {
     @ObservedObject var model: DashboardModelView
     let actions: DashboardActions
-    @FocusState private var focus: DashboardFocus?
+    let reviewBox: ViewBox
+    let terminalBox: ViewBox
+    @FocusState private var listFocused: Bool
 
     var body: some View {
         GeometryReader { geo in
@@ -21,10 +18,10 @@ struct DashboardView: View {
                         ? DashboardLook.narrowRailWidth : DashboardLook.railWidth)
                     .focusable()
                     .focusEffectDisabled()
-                    .focused($focus, equals: .list)
+                    .focused($listFocused)
                     .onMoveCommand(perform: move)
-                    .onKeyPress(.return) { writeToSelected() }
-                AgentDeskView(model: model, actions: actions, focus: $focus)
+                    .onKeyPress(.return) { enterTerminal() }
+                AgentDeskView(model: model, actions: actions, reviewBox: reviewBox, terminalBox: terminalBox)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(Theme.raised))
                     .clipShape(RoundedRectangle(cornerRadius: Theme.paneRadius))
@@ -32,8 +29,7 @@ struct DashboardView: View {
             }
         }
         .background(Color(Theme.window))
-        .onChange(of: focus) { _, now in model.isWriting = now == .message }
-        .onChange(of: model.timesShown) { _, _ in focus = .list }
+        .onChange(of: model.timesShown) { _, _ in listFocused = true }
     }
 
     private func move(_ direction: MoveCommandDirection) {
@@ -48,9 +44,9 @@ struct DashboardView: View {
     }
 
     /// Return never allows anything. It only moves the cursor.
-    private func writeToSelected() -> KeyPress.Result {
-        guard focus == .list, let delivery = model.detail?.delivery, delivery != .openTheTab else { return .ignored }
-        focus = .message
+    private func enterTerminal() -> KeyPress.Result {
+        guard listFocused, !model.denying, model.selectedRow?.pane != nil else { return .ignored }
+        actions.enterTerminal()
         return .handled
     }
 }

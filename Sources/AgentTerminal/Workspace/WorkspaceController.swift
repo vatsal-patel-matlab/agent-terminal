@@ -32,12 +32,17 @@ final class WorkspaceController: NSObject {
     var reviewSource: (pane: PaneID, worktree: String)?
     var startCommands: [PaneID: StartCommand] = [:]
     var pendingTasks: [PaneID: PendingGitTask] = [:]
+    /// Commits that were merged here, so their branches can say so.
+    var mergedCommits: Set<String> = []
+    /// Tabs in which Claude was started and has not reported yet.
+    var startingAgents: [PaneID: StartingAgent] = [:]
     let newTaskSheet = NewTaskSheet()
     let mergeSheet = MergeSheet()
+    let planSheet = BranchPlanSheet()
     let mergeController = MergeController(runner: .shared)
     let testRunner = TestRunner()
     var isClaudeConnected: () -> Bool = { false }
-    /// The Agents page is in front of the terminals. Shells keep running.
+    /// The Agents page is in front of the tabs. It shows the terminal of the chosen agent.
     var dashboardVisible = false
     var dashboardReturnPane: PaneID?
     /// Last Stop message of each pane, kept until the next one or until the pane closes.
@@ -100,15 +105,15 @@ final class WorkspaceController: NSObject {
             paneLayout.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             paneLayout.topAnchor.constraint(equalTo: tabStrip.bottomAnchor),
             paneLayout.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            gitPanel.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            gitPanel.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Theme.paneGap),
             gitPanel.topAnchor.constraint(equalTo: tabStrip.bottomAnchor),
-            gitPanel.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            gitPanel.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -Theme.paneGap),
         ])
         paneLayoutTrailing = paneLayout.trailingAnchor.constraint(equalTo: content.trailingAnchor)
         paneLayoutTrailing?.isActive = true
         gitPanelWidthConstraint = gitPanel.widthAnchor.constraint(equalToConstant: gitPanelWidth)
         gitPanelWidthConstraint?.isActive = true
-        gitPanelFillConstraint = gitPanel.leadingAnchor.constraint(equalTo: content.leadingAnchor)
+        gitPanelFillConstraint = gitPanel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Theme.paneGap)
         connectGitPanel()
     }
 
@@ -137,6 +142,8 @@ final class WorkspaceController: NSObject {
         paneLayout.isHidden = dashboardVisible
         let rebuilt = dashboardVisible ? false : paneLayout.show(model.selectedGroup)
         window?.title = dashboardVisible ? "Agents" : model.title(of: model.focusedPane)
+        // The page may have had this terminal, and then it lost the keyboard.
+        if dashboardVisible { keyboardPane = nil }
         if !dashboardVisible, rebuilt || keyboardPane != model.focusedPane {
             keyboardPane = model.focusedPane
             focusedSession()?.focus()
@@ -162,13 +169,16 @@ final class WorkspaceController: NSObject {
     }
 
     private func split(axis: SplitAxis) {
+        guard !dashboardVisible else { return }
         let pane = PaneID()
         startSession(pane, directory: directoryForNewPane())
         model.splitFocused(axis: axis, newPane: pane)
         refreshAfterUserFocus()
     }
 
+    /// On the Agents page no tab is in front, so the page closes and not a tab that nobody sees.
     func closeFocusedTab() {
+        guard !dashboardVisible else { return toggleDashboard() }
         closeTab(model.focusedPane)
     }
 
@@ -179,7 +189,7 @@ final class WorkspaceController: NSObject {
 
     /// Stop always asks, even when the shell looks idle. Never answers a waiting request.
     func stopAgent(_ pane: PaneID) {
-        var detail = "The branch and its files stay. You find them in the Git panel."
+        var detail = "The branch and its files stay. You find them under Worktrees and on the Agents page."
         let queued = queue.queue(of: pane).items.count
         if queued > 0 {
             detail += queued == 1 ? " 1 queued prompt will be lost." : " \(queued) queued prompts will be lost."
@@ -248,7 +258,14 @@ final class WorkspaceController: NSObject {
         focusPane(pane)
     }
 
+    /// The Agents page can answer too, so there it only chooses the agent.
     func focusNextWaitingAgent() {
+        if dashboardVisible, let dashboard {
+            guard let pane = AgentOverview(store.summaries).next(after: dashboard.selectedPane() ?? model.focusedPane) else { return }
+            dashboard.model.page = .conversation
+            dashboard.open(pane.rawValue.uuidString)
+            return
+        }
         guard let pane = AgentOverview(store.summaries).next(after: model.focusedPane) else { return }
         focusPane(pane)
     }
@@ -261,9 +278,13 @@ final class WorkspaceController: NSObject {
         isWindowSeen && isInFront(pane)
     }
 
-    /// The Agents page covers every terminal.
+    /// The Agents page covers every terminal but its own.
     func isInFront(_ pane: PaneID) -> Bool {
-        !dashboardVisible && model.selectedGroup.paneIDs().contains(pane)
+        panesInFront.contains(pane)
+    }
+
+    private var panesInFront: [PaneID] {
+        dashboardVisible ? [dashboard?.shownTerminal].compactMap { $0 } : model.selectedGroup.paneIDs()
     }
 
     private var isWindowSeen: Bool {
@@ -281,23 +302,28 @@ final class WorkspaceController: NSObject {
     }
 
     /// Focus can also move while the user is in another app. Then nothing was looked at.
+    func noteLookedAt() {
+        let front = panesInFront
+        guard isWindowSeen, let viewed = dashboardVisible ? front.first : model.focusedPane else { return }
+        store.handleViewed(pane: viewed)
+        onLookedAt?(front)
+    }
+
     func refreshAfterUserFocus() {
-        if isWindowSeen, !dashboardVisible {
-            store.handleViewed(pane: model.focusedPane)
-            onLookedAt?(model.selectedGroup.paneIDs())
-        }
-        gitMonitor?.paneFocused(model.focusedPane)
-        gitMonitor?.setVisibility(
-            visiblePanes: dashboardVisible ? [] : model.selectedGroup.paneIDs(),
-            windowVisible: window?.occlusionState.contains(.visible) == true
-        )
+        refreshGit()
         refreshUI()
         refreshGitPanel()
         layoutGitPanel()
         refreshDashboard()
+        // Last, because only now it is known which terminal the Agents page shows.
+        noteLookedAt()
     }
 
     func moveFocus(direction: FocusDirection) {
+        if dashboardVisible {
+            dashboard?.moveFocus(direction)
+            return
+        }
         model.moveFocus(direction: direction)
         refreshAfterUserFocus()
     }
@@ -320,8 +346,7 @@ final class WorkspaceController: NSObject {
     private func handleKeyDown(_ event: NSEvent) -> Bool {
         if handleQueueKey(event) || handleDashboardKey(event) { return true }
         guard event.window === window,
-              let session = focusedSession(),
-              window?.firstResponder === session.terminalView,
+              let session = typingSession,
               !session.terminalView.hasMarkedText(),
               let key = PaneKeyMapping.paneKey(from: event)
         else { return false }
@@ -331,6 +356,8 @@ final class WorkspaceController: NSObject {
         }
         store.handleKey(key, pane: session.paneID)
         startCommands[session.paneID]?.noteUserTyped()
+        // Typing before the start command cancels it.
+        if startingAgents[session.paneID]?.typedAt == nil { startingAgents[session.paneID] = nil }
         return false
     }
 }

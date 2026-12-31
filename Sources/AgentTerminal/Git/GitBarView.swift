@@ -9,11 +9,12 @@ final class GitBarView: NSView {
     var onReview: (() -> Void)?
     var onNewTask: (() -> Void)?
 
+    private let branchIcon = NSImageView()
     private let branchLabel = NSTextField(labelWithString: "")
     private let worktreeMark = NSTextField(labelWithString: "worktree")
     private let countsLabel = NSTextField(labelWithString: "")
     private let warningLabel = NSTextField(labelWithString: "")
-    private let reviewButton = NSButton(title: "Review", target: nil, action: nil)
+    private let reviewButton = NSButton(title: "Changes", target: nil, action: nil)
     private let newTaskButton = NSButton(title: "New task…", target: nil, action: nil)
     private var status = GitStatus.unknown
     private var commitsAhead = 0
@@ -24,6 +25,9 @@ final class GitBarView: NSView {
         super.init(frame: frameRect)
         wantsLayer = true
         layer?.backgroundColor = Theme.hover.cgColor
+        branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+        branchIcon.contentTintColor = Theme.mutedText
         branchLabel.font = .systemFont(ofSize: 11, weight: .medium)
         branchLabel.lineBreakMode = .byTruncatingTail
         worktreeMark.font = .systemFont(ofSize: 10)
@@ -36,11 +40,11 @@ final class GitBarView: NSView {
         [reviewButton, newTaskButton].forEach(Self.styleInline)
         reviewButton.target = self
         reviewButton.action = #selector(pressReview)
-        reviewButton.setAccessibilityLabel("Review")
+        reviewButton.setAccessibilityLabel("Changes")
         newTaskButton.target = self
         newTaskButton.action = #selector(pressNewTask)
         newTaskButton.setAccessibilityLabel("New task")
-        [branchLabel, worktreeMark, countsLabel, warningLabel, reviewButton, newTaskButton].forEach(addSubview)
+        [branchIcon, branchLabel, worktreeMark, countsLabel, warningLabel, reviewButton, newTaskButton].forEach(addSubview)
         isHidden = true
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -57,12 +61,12 @@ final class GitBarView: NSView {
         self.commitsAhead = commitsAhead
         self.sharedWith = sharedWith
         let branch = GitBarText.displayBranch(self.status.branch)
-        branchLabel.stringValue = "⎇  \(branch)"
+        branchLabel.stringValue = branch
         branchLabel.textColor = Theme.text
         branchLabel.toolTip = self.status.branch
         worktreeMark.isHidden = !GitBarText.isClaudeWorktreeBranch(self.status.branch)
         countsLabel.textColor = Theme.mutedText
-        let warning = sharedWith.map { "⚠  \($0)" }
+        let warning = sharedWith.map { "⚠ \($0)" }
         warningLabel.stringValue = warning ?? ""
         warningLabel.isHidden = warning == nil
         newTaskButton.isHidden = warning == nil
@@ -74,7 +78,7 @@ final class GitBarView: NSView {
     override func layout() {
         super.layout()
         guard inGitFolder else { return }
-        let reviewWidth: CGFloat = 58
+        let reviewWidth: CGFloat = 62
         reviewButton.frame = NSRect(x: bounds.width - reviewWidth - 8, y: 3, width: reviewWidth, height: 20)
         var right = reviewButton.frame.minX - 6
         if !newTaskButton.isHidden {
@@ -84,9 +88,10 @@ final class GitBarView: NSView {
         } else {
             newTaskButton.frame = .zero
         }
-        let branchWidth = min(160, max(72, branchLabel.intrinsicContentSize.width))
-        branchLabel.frame = NSRect(x: 10, y: 5, width: branchWidth, height: 16)
-        var x = branchLabel.frame.maxX + 6
+        let branchWidth = min(160, max(24, ceil(branchLabel.intrinsicContentSize.width) + 4))
+        branchIcon.frame = NSRect(x: 9, y: 6, width: 14, height: 14)
+        branchLabel.frame = NSRect(x: 27, y: 5, width: branchWidth, height: 16)
+        var x = branchLabel.frame.maxX + 10
         if worktreeMark.isHidden {
             worktreeMark.frame = .zero
         } else {
@@ -130,17 +135,17 @@ final class GitBarView: NSView {
             parts.append(GitBarText.stateOrBranch(status))
         }
         if status.changedCount > 0 {
-            parts.append(words ? "● \(status.changedCount) changed" : "● \(status.changedCount)")
+            parts.append(words ? "\(status.changedCount) changed" : "\(status.changedCount)")
         }
         if status.newCount > 0 {
-            parts.append(words ? "+ \(status.newCount) new" : "+ \(status.newCount)")
+            parts.append(words ? "\(status.newCount) new" : "+\(status.newCount)")
         }
         if commits, commitsAhead > 0 {
             let noun = commitsAhead == 1 ? "commit" : "commits"
-            parts.append(words ? "↑ \(commitsAhead) \(noun)" : "↑ \(commitsAhead)")
+            parts.append(words ? "\(commitsAhead) \(noun)" : "↑\(commitsAhead)")
         }
         if parts.isEmpty { return "No changes" }
-        return parts.joined(separator: "   ")
+        return parts.joined(separator: ", ")
     }
 
     private func width(of text: String) -> CGFloat {
@@ -151,5 +156,6 @@ final class GitBarView: NSView {
         button.bezelStyle = .inline
         button.isBordered = false
         button.font = .systemFont(ofSize: 11, weight: .medium)
+        button.contentTintColor = Theme.accentText
     }
 }

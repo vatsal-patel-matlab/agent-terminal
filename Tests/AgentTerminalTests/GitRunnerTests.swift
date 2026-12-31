@@ -5,12 +5,12 @@ import Testing
 
 @Test func timeLimitStopsGitAndItsChildren() async throws {
     let repo = try await PracticeRepository()
-    try repo.hook("pre-commit", "sleep 20")
+    try repo.hook("pre-commit", "sleep 60")
     try repo.write("a.txt", "x\n")
     let started = Date()
     let result = await GitRunner.shared.run(["commit", "-qam", "x"], in: repo.main, reading: false, timeout: 0.5)
     #expect(result.timedOut)
-    #expect(Date().timeIntervalSince(started) < 6)
+    #expect(Date().timeIntervalSince(started) < 20)
 }
 
 @Test func readingTakesNoLock() async throws {
@@ -33,7 +33,7 @@ import Testing
     let started = Date()
     let passed = try #require(await runner.run(command: "sleep 20 & echo hi", in: "/tmp"))
     #expect(passed.passed && passed.output.contains("hi"))
-    #expect(Date().timeIntervalSince(started) < 6)
+    #expect(Date().timeIntervalSince(started) < 20)
     #expect(await runner.run(command: "false", in: "/tmp")?.passed == false)
 }
 

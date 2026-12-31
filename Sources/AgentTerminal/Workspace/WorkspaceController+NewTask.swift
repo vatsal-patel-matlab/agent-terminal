@@ -7,7 +7,7 @@ struct PendingGitTask {
     var claudeStarted = false
 }
 
-/// New agent task: a tab, a worktree, Claude, and the first prompt.
+/// New agent task: a tab, Claude, and the first prompt. A worktree only when the user ticks it.
 extension WorkspaceController {
     /// With `editing`, the sheet changes that waiting task instead of adding one.
     func presentNewTask(editing: AgentTask? = nil) {
@@ -25,7 +25,7 @@ extension WorkspaceController {
         newTaskSheet.present(
             on: window, projects: projects, selectedProjectID: selected,
             goals: dashboard?.tasks.goals ?? [], lastGoal: lastGoal, waitTasks: wait,
-            editing: editing,
+            editing: editing, needsWorktree: editing.map { dashboard?.tasks.isWaitedFor($0.id) == true } ?? false,
             onChooseFolder: { [weak self] in self?.chooseTaskFolder(editing: editing?.id) },
             onProjectChange: { [weak self] id in self?.refreshNewTaskProject(id, editing: editing?.id) },
             onStart: { [weak self] draft in self?.startNewTask(draft, editing: editing?.id) },
@@ -39,8 +39,7 @@ extension WorkspaceController {
             let main = gitMonitor?.snapshot(for: pane)?.mainPath ?? folder(of: pane)
             if !main.isEmpty, !folders.contains(main) { folders.append(main) }
         }
-        let recent = UserDefaults.standard.stringArray(forKey: Self.recentProjectsKey) ?? []
-        folders += recent.filter { !folders.contains($0) && GitPaths.exists($0) }
+        folders += recentProjects.filter { !folders.contains($0) && GitPaths.exists($0) }
         if folders.isEmpty { folders = [homeDirectory] }
         var projects: [NewTaskProject] = []
         for folder in folders {
@@ -54,10 +53,10 @@ extension WorkspaceController {
         let status = await runner.status(in: folder)
         let isGit = status.kind != .unknown
         var blocked: NewTaskBlock?
-        if status.kind == .noCommits {
-            blocked = .noCommitYet
-        } else if isGit, !isClaudeConnected() {
+        if isGit, !isClaudeConnected() {
             blocked = .claudeNotConnected
+        } else if status.kind == .noCommits {
+            blocked = .noCommitYet
         }
         var branches: Set<String> = []
         var hides = false
@@ -72,7 +71,8 @@ extension WorkspaceController {
             uncommittedCount: status.changedCount + status.newCount,
             showHideWorktrees: hides, blocked: blocked,
             existingFolders: worktreeFolders(in: folder), existingBranches: branches,
-            hasTestCommand: StartRule.passesTestsBlockedReason(testCommand: testCommand(for: folder)) == nil
+            hasTestCommand: StartRule.passesTestsBlockedReason(testCommand: testCommand(for: folder)) == nil,
+            hasAgent: !agents(in: folder).isEmpty
         )
     }
 
@@ -80,7 +80,7 @@ extension WorkspaceController {
     private func waitOptions(in project: String, for edited: UUID?) -> [NewTaskWaitOption] {
         let list = dashboard?.tasks ?? TaskList()
         return (edited.map(list.offeredWaitTargets) ?? list.tasks)
-            .filter { $0.projectFolder == project && $0.state != .merged }
+            .filter { $0.projectFolder == project && $0.state != .merged && $0.usesWorktree }
             .map { NewTaskWaitOption(id: $0.id, name: $0.name) }
     }
 
@@ -102,7 +102,7 @@ extension WorkspaceController {
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        refreshNewTaskProject(url.path, editing: editing)
+        refreshNewTaskProject(url.resolvingSymlinksInPath().path, editing: editing)
     }
 
     /// From the disk, because a folder can be left there that Git no longer knows.
@@ -113,10 +113,10 @@ extension WorkspaceController {
 
     private func startNewTask(_ draft: NewTaskDraft, editing: UUID?) {
         let project = draft.projectPath.isEmpty ? (gitMonitor?.snapshot(for: model.focusedPane)?.mainPath ?? "") : draft.projectPath
-        if draft.isGit {
+        if draft.usesWorktree {
             guard WorktreeName.isAllowed(draft.name) else { return }
         }
-        if draft.hideWorktrees, draft.isGit {
+        if draft.hideWorktrees, draft.usesWorktree {
             let repository = gitMonitor?.snapshots.values.first { $0.mainPath == project }?.repositoryPath
             if let repository, !GitIgnoreCheck.hideWorktrees(commonDir: repository) {
                 showGitNotice("The worktree folders could not be hidden from Git status.")
@@ -129,7 +129,7 @@ extension WorkspaceController {
         }
         let task = AgentTask(
             id: editing ?? UUID(), text: draft.task.trimmingCharacters(in: .whitespacesAndNewlines),
-            projectFolder: project, name: draft.name, goal: draft.goal ?? "",
+            projectFolder: project, usesWorktree: draft.usesWorktree, name: draft.name, goal: draft.goal ?? "",
             start: draft.start(), state: .waiting
         )
         if editing == nil { dashboard?.tasks.add(task) } else { dashboard?.tasks.update(task) }
@@ -140,7 +140,7 @@ extension WorkspaceController {
             UserDefaults.standard.set(goal, forKey: lastGoalKey(project))
         }
         if draft.when == .now {
-            if draft.isGit, draft.startFrom == .latestFromRemote { pendingRemoteStart.insert(task.id) }
+            if draft.usesWorktree, draft.startFrom == .latestFromRemote { pendingRemoteStart.insert(task.id) }
             startWaitingTask(task.id, user: true)
         } else {
             tryStartWaitingTasks()
@@ -151,6 +151,7 @@ extension WorkspaceController {
 
     func claudeStarted(in pane: PaneID) {
         pendingTasks[pane]?.claudeStarted = true
+        startingAgents[pane] = nil
     }
 
     /// Claude reports its start a moment before it can take a prompt, so this looks again until it can.
@@ -184,10 +185,13 @@ extension WorkspaceController {
     private static let recentProjectsKey = "recentProjects"
     private static let recentProjectsLimit = 8
 
+    var recentProjects: [String] {
+        UserDefaults.standard.stringArray(forKey: Self.recentProjectsKey) ?? []
+    }
+
     private func noteRecentProject(_ folder: String) {
         guard !folder.isEmpty else { return }
-        let old = UserDefaults.standard.stringArray(forKey: Self.recentProjectsKey) ?? []
-        let list = [folder] + old.filter { $0 != folder }
+        let list = [folder] + recentProjects.filter { $0 != folder }
         UserDefaults.standard.set(Array(list.prefix(Self.recentProjectsLimit)), forKey: Self.recentProjectsKey)
     }
 

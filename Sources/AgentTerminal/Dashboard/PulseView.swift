@@ -6,8 +6,8 @@ struct PulseView: View {
     static let slotCount = 40
     static let gap: CGFloat = 1.5
     static let height: CGFloat = 18
-    static let dim = Theme.rgb(0x3B4356)
-    static let read = Theme.rgb(0x66708A)
+    static let dim = Theme.rgb(0x48484E)
+    static let read = Theme.rgb(0x77777E)
 
     let slots: [PulseSlot]
     var live = false
@@ -76,7 +76,7 @@ struct PulseView: View {
         case .run:
             return (12, Theme.activityRun, false)
         case .edit:
-            return (18, Theme.accent, false)
+            return (18, Theme.accentText, false)
         case .waiting:
             return (12, Theme.statusPermission, true)
         case .failed:

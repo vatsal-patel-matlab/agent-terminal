@@ -23,12 +23,17 @@ public struct DashboardAgent: Equatable, Sendable {
     public var nowLine: String
     public var healthNote: String?
     public var turnsCompleted: Int
+    public var worktree: String?
+    /// Its tab is open, but Claude has not reported yet.
+    public var isStarting: Bool
 
     public init(
         pane: PaneID, status: AgentStatus, isUnread: Bool = false, name: String, project: String,
         goal: String? = nil, taskText: String? = nil, nowLine: String = "", healthNote: String? = nil,
-        turnsCompleted: Int = 0
+        turnsCompleted: Int = 0, worktree: String? = nil, isStarting: Bool = false
     ) {
+        self.worktree = worktree
+        self.isStarting = isStarting
         self.pane = pane
         self.status = status
         self.isUnread = isUnread
@@ -51,11 +56,13 @@ public struct DashboardTask: Equatable, Sendable, Identifiable {
     public var waitLine: String
     /// It ran before, and its tab is closed.
     public var isStopped: Bool
+    public var worktree: String?
 
     public init(
         id: UUID, name: String, project: String, goal: String?, text: String, waitLine: String,
-        isStopped: Bool = false
+        isStopped: Bool = false, worktree: String? = nil
     ) {
+        self.worktree = worktree
         self.isStopped = isStopped
         self.id = id
         self.name = name
@@ -63,6 +70,21 @@ public struct DashboardTask: Equatable, Sendable, Identifiable {
         self.goal = goal
         self.text = text
         self.waitLine = waitLine
+    }
+}
+
+/// A worktree in which no agent works.
+public struct DashboardWorktree: Equatable, Sendable {
+    public var path: String
+    public var name: String
+    public var project: String
+    public var line: String
+
+    public init(path: String, name: String, project: String, line: String) {
+        self.path = path
+        self.name = name
+        self.project = project
+        self.line = line
     }
 }
 
@@ -82,6 +104,8 @@ public struct DashboardModel: Equatable, Sendable {
         public var taskText: String?
         public var waitLine: String?
         public var status: AgentStatus
+        /// The folder of its work. A row without agent and task is only this worktree.
+        public var worktree: String?
     }
 
     public struct Section: Equatable, Sendable, Identifiable {
@@ -97,9 +121,12 @@ public struct DashboardModel: Equatable, Sendable {
     public var isEmpty: Bool { sections.isEmpty }
     public var emptyMessage: String { Self.emptyMessage }
 
-    public init(agents: [DashboardAgent], tasks: [DashboardTask] = [], grouping: DashboardGrouping = .status) {
+    public init(
+        agents: [DashboardAgent], tasks: [DashboardTask] = [], worktrees: [DashboardWorktree] = [],
+        grouping: DashboardGrouping = .status
+    ) {
         self.grouping = grouping
-        let visible = agents.filter { $0.status != .noAgent }
+        let visible = agents.filter { $0.status != .noAgent || $0.isStarting }
         switch grouping {
         case .status:
             sections = Self.statusSections(visible, tasks: tasks)
@@ -116,11 +143,16 @@ public struct DashboardModel: Equatable, Sendable {
                 taskKey: { Self.goalTitle($0.goal) }
             )
         }
+        guard !worktrees.isEmpty else { return }
+        sections.append(Section(
+            id: Self.noAgentTitle, title: Self.noAgentTitle, countText: "\(worktrees.count)", finishedLine: nil,
+            rows: worktrees.map(Self.worktreeRow)
+        ))
     }
 
     /// The same rows as `sections`, each where it was in `old`. New rows come last in their section.
     public func sections(inOrderOf old: [Section]) -> [Section] {
-        var left = Dictionary(uniqueKeysWithValues: sections.flatMap(\.rows).map { ($0.id, $0) })
+        var left = Dictionary(sections.flatMap(\.rows).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var kept = old.map { section in
             var section = section
             section.rows = section.rows.compactMap { left.removeValue(forKey: $0.id) }
@@ -147,6 +179,7 @@ public struct DashboardModel: Equatable, Sendable {
     public static let needsYouTitle = "Needs you"
     public static let workingTitle = "Working"
     public static let finishedTitle = "Finished"
+    public static let noAgentTitle = "Worktrees without an agent"
 
     public static func isFinished(status: AgentStatus, turnsCompleted: Int) -> Bool {
         sectionTitle(status: status, turnsCompleted: turnsCompleted) == finishedTitle
@@ -176,7 +209,9 @@ public struct DashboardModel: Equatable, Sendable {
             } else if title == "Stopped" {
                 rows = tasks.filter(\.isStopped).map(taskRow)
             } else {
-                rows = ordered(agents.filter { sectionTitle(status: $0.status, turnsCompleted: $0.turnsCompleted) == title })
+                rows = ordered(agents.filter {
+                    ($0.isStarting ? workingTitle : sectionTitle(status: $0.status, turnsCompleted: $0.turnsCompleted)) == title
+                })
                     .map(agentRow)
             }
             guard !rows.isEmpty else { return nil }
@@ -222,14 +257,21 @@ public struct DashboardModel: Equatable, Sendable {
         return Row(
             id: agent.pane.rawValue.uuidString, pane: agent.pane, taskID: nil, name: agent.name,
             project: agent.project, nowLine: now.isEmpty ? (agent.status.displayText ?? "") : now,
-            taskText: agent.taskText, waitLine: nil, status: agent.status
+            taskText: agent.taskText, waitLine: nil, status: agent.status, worktree: agent.worktree
+        )
+    }
+
+    private static func worktreeRow(_ worktree: DashboardWorktree) -> Row {
+        Row(
+            id: worktree.path, pane: nil, taskID: nil, name: worktree.name, project: worktree.project,
+            nowLine: worktree.line, taskText: nil, waitLine: nil, status: .noAgent, worktree: worktree.path
         )
     }
 
     private static func taskRow(_ task: DashboardTask) -> Row {
         Row(
             id: task.id.uuidString, pane: nil, taskID: task.id, name: task.name, project: task.project,
-            nowLine: task.text, taskText: task.text, waitLine: task.waitLine, status: .noAgent
+            nowLine: task.text, taskText: task.text, waitLine: task.waitLine, status: .noAgent, worktree: task.worktree
         )
     }
 

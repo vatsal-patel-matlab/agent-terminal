@@ -68,6 +68,11 @@ public struct TaskList: Equatable, Sendable {
         return !depends(other, on: id, seen: [])
     }
 
+    /// Another task waits until this one is merged or tested, and that needs a branch of its own.
+    public func isWaitedFor(_ id: UUID) -> Bool {
+        tasks.contains { $0.start.waitsFor.contains(id) }
+    }
+
     public func offeredWaitTargets(from id: UUID) -> [AgentTask] {
         tasks.filter { canWait(for: $0.id, from: id) }
     }

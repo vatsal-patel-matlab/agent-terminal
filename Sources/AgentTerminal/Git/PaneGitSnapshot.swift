@@ -12,8 +12,21 @@ struct PaneGitSnapshot: Equatable {
     var commitsAhead: Int
 }
 
+/// The remote branch that a pull request is compared with.
+struct DiffBase: Equatable {
+    var branch: String
+    var remote: String
+    var commit: String
+
+    /// The name that Git and Claude know, such as `origin/develop`.
+    var remoteName: String { "\(remote)/\(branch)" }
+}
+
 struct WorktreeSnapshot: Equatable {
     var info: WorktreeInfo
+    var way: BranchWay
+    /// Nil when the work is compared with the project folder.
+    var base: DiffBase?
     var status: GitStatus
     var commitsAhead: Int?
     var conflict: Bool?

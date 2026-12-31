@@ -1,213 +1,153 @@
 import AgentCore
 import AppKit
+import SwiftUI
 
-/// One worktree row the parent fills. The view never talks to Git or AgentStore.
-struct WorktreeRowModel: Equatable {
+/// One worktree as the lists show it. The views never talk to Git or AgentStore.
+struct WorktreeRowModel: Equatable, Identifiable {
     var id: String
     var title: String
-    var branch: String?
     var isMain: Bool
     var state: WorktreeState
+    var step: BranchStep
+    var tab: PaneID?
     var tabTitle: String?
-    var commitsAhead: Int
+    var hasAgent: Bool
     var changedCount: Int
-    var conflictFiles: [String]
-    var canMerge: Bool
     var canRemove: Bool
     var removeReason: String?
     var alsoChangedIn: String?
+    var conflictFiles: [String] = []
+
+    /// The project folder without changes has nothing on its way.
+    var showsWay: Bool { !isMain || step.progress != .nothing }
 }
 
-/// Lists the main folder and every worktree, with state word and icon.
+struct WorktreeListActions {
+    var newTask: () -> Void = {}
+    var showChanges: (String) -> Void = { _ in }
+    var goToTab: (PaneID) -> Void = { _ in }
+    var next: (BranchAction, String) -> Void = { _, _ in }
+}
+
+@MainActor
+final class WorktreeListModel: ObservableObject {
+    @Published var rows: [WorktreeRowModel] = []
+    @Published var chosen: String?
+    /// Counts up when the list should get the keyboard.
+    @Published var focusRequests = 0
+    var actions = WorktreeListActions()
+}
+
+/// The main folder and every worktree, in the panel beside the terminals.
 @MainActor
 final class WorktreeListView: NSView {
-    var onReview: ((String) -> Void)?
-    var onMerge: ((String) -> Void)?
-    var onRemove: ((String) -> Void)?
-    var onOpen: ((String) -> Void)?
-    var onNewTask: (() -> Void)?
+    private let model = WorktreeListModel()
+    private lazy var hosting = NSHostingView(rootView: WorktreeList(model: model))
 
-    private let scroll = NSScrollView()
-    private let document = WorktreeDocument()
-    private var rows: [WorktreeRowModel] = []
-    private var shownWidth: CGFloat = 0
+    var actions: WorktreeListActions {
+        get { model.actions }
+        set { model.actions = newValue }
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.backgroundColor = Theme.window.cgColor
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.borderType = .noBorder
-        scroll.documentView = document
-        addSubview(scroll)
-        document.onReview = { [weak self] id in self?.onReview?(id) }
-        document.onMerge = { [weak self] id in self?.onMerge?(id) }
-        document.onRemove = { [weak self] id in self?.onRemove?(id) }
-        document.onOpen = { [weak self] id in self?.onOpen?(id) }
-        document.onNewTask = { [weak self] in self?.onNewTask?() }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.list)
-        setAccessibilityLabel("Worktrees")
+        hosting.sizingOptions = []
+        addSubview(hosting)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    /// New buttons only for new content, so a click or the keyboard focus is never lost in between.
     func update(_ rows: [WorktreeRowModel]) {
-        guard rows != self.rows else { return }
-        self.rows = rows
-        document.rows = rows
-        shownWidth = 0
-        needsLayout = true
+        if rows != model.rows { model.rows = rows }
     }
 
     func focus() {
-        layoutSubtreeIfNeeded()
-        window?.makeFirstResponder(document.buttons.first)
+        window?.makeFirstResponder(hosting)
+        model.focusRequests += 1
     }
 
     override func layout() {
         super.layout()
-        scroll.frame = bounds
-        document.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(bounds.height, document.preferredHeight))
-        guard shownWidth != bounds.width else { return }
-        shownWidth = bounds.width
-        document.rebuild()
+        hosting.frame = bounds
     }
 }
 
-/// Tab reaches it, also when macOS leaves buttons out of keyboard navigation.
-final class PanelButton: NSButton {
-    override var acceptsFirstResponder: Bool { isEnabled }
-    override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
-}
+/// Arrows choose, Return shows the changes. Command with Return takes the next step, with O goes to the
+/// terminal, and with Delete removes the worktree.
+private struct WorktreeList: View {
+    @ObservedObject var model: WorktreeListModel
+    @FocusState private var isFocused: Bool
 
-@MainActor
-private final class WorktreeDocument: NSView {
-    var rows: [WorktreeRowModel] = []
-    var onReview: ((String) -> Void)?
-    var onMerge: ((String) -> Void)?
-    var onRemove: ((String) -> Void)?
-    var onOpen: ((String) -> Void)?
-    var onNewTask: (() -> Void)?
-
-    var preferredHeight: CGFloat { CGFloat(rows.count) * 72 + 40 }
-
-    override var isFlipped: Bool { true }
-
-    var buttons: [PanelButton] { subviews.compactMap { $0 as? PanelButton } }
-
-    func rebuild() {
-        let focused = window?.firstResponder as? PanelButton
-        defer {
-            if let focused {
-                window?.makeFirstResponder(buttons.first { $0.title == focused.title && $0.identifier == focused.identifier })
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(model.rows) { row in
+                        WorktreeCard(row: row, isChosen: isFocused && row.id == model.chosen, actions: model.actions)
+                            .id(row.id)
+                    }
+                    if model.rows.count == 1 { explanation }
+                    if model.rows.isEmpty { note("Open a tab in a Git folder to see its worktrees.") }
+                    Button("New agent  ⇧⌘N", action: model.actions.newTask)
+                        .buttonStyle(DashboardButtonStyle(kind: .filled))
+                        .padding(12)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .onChange(of: model.chosen) { _, id in if let id { scroll.scrollTo(id) } }
         }
-        subviews.forEach { $0.removeFromSuperview() }
-        for (index, row) in rows.enumerated() {
-            addRow(row, y: CGFloat(index) * 72)
+        .background(Color(Theme.window))
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isFocused)
+        .onMoveCommand(perform: move)
+        .onKeyPress(keys: [.return, .delete, "o"], phases: .down, action: press)
+        .onChange(of: model.focusRequests) { _, _ in
+            isFocused = true
+            if chosenRow == nil { model.chosen = model.rows.first?.id }
         }
-        let add = PanelButton(title: "+ New agent task    ⌘⇧N", target: self, action: #selector(newTask))
-        add.bezelStyle = .inline
-        add.isBordered = false
-        add.font = .systemFont(ofSize: 11, weight: .medium)
-        add.setAccessibilityLabel("New agent task")
-        add.frame = NSRect(x: 10, y: CGFloat(rows.count) * 72 + 8, width: 200, height: 20)
-        addSubview(add)
+        .accessibilityLabel("Worktrees")
     }
 
-    private func addRow(_ row: WorktreeRowModel, y: CGFloat) {
-        let title = NSTextField(labelWithString: row.title)
-        title.font = .systemFont(ofSize: 12, weight: .medium)
-        title.textColor = Theme.text
-        title.frame = NSRect(x: 12, y: y + 8, width: max(0, bounds.width - 140), height: 16)
-        addSubview(title)
-        let state = NSTextField(labelWithString: "\(Self.icon(row.state))  \(row.state.label)")
-        state.font = .systemFont(ofSize: 11, weight: .medium)
-        state.textColor = Self.color(row.state)
-        state.alignment = .right
-        state.frame = NSRect(x: bounds.width - 130, y: y + 8, width: 118, height: 16)
-        addSubview(state)
-        let tab = row.tabTitle ?? "No tab"
-        let detail = row.isMain ? "\(tab)    \(row.changedCount) changed" : detailLine(row)
-        let subtitle = NSTextField(labelWithString: detail)
-        subtitle.font = .systemFont(ofSize: 11)
-        subtitle.textColor = Theme.mutedText
-        subtitle.lineBreakMode = .byTruncatingTail
-        subtitle.toolTip = detail
-        subtitle.frame = NSRect(x: 12, y: y + 26, width: max(0, bounds.width - 24), height: 16)
-        addSubview(subtitle)
-        var x: CGFloat = 10
-        if !row.isMain {
-            x = addButton("Open", x: x, y: y + 46, id: row.id, name: row.title, action: #selector(openPressed(_:)))
-            x = addButton("Review", x: x, y: y + 46, id: row.id, name: row.title, action: #selector(reviewPressed(_:)))
-            if row.canMerge {
-                x = addButton("Merge…", x: x, y: y + 46, id: row.id, name: row.title, action: #selector(mergePressed(_:)))
-            }
-            _ = addButton("Remove…", x: x, y: y + 46, id: row.id, name: row.title, action: #selector(removePressed(_:)))
-            if let button = subviews.last as? NSButton {
-                button.isEnabled = row.canRemove
-                button.toolTip = row.removeReason
-            }
-        } else {
-            _ = addButton("Review", x: x, y: y + 46, id: row.id, name: row.title, action: #selector(reviewPressed(_:)))
+    private var explanation: some View {
+        note("A worktree is a separate copy of the project on its own branch. Tick it for a new agent, or ask Claude to make one. Then agents cannot get in each other's way.")
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12))
+            .lineSpacing(3)
+            .foregroundStyle(Color(Theme.mutedText))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding([.horizontal, .top], 12)
+    }
+
+    private var chosenRow: WorktreeRowModel? { model.rows.first { $0.id == model.chosen } }
+
+    private func move(_ direction: MoveCommandDirection) {
+        guard !model.rows.isEmpty, direction == .up || direction == .down else { return }
+        let index = model.rows.firstIndex { $0.id == model.chosen } ?? 0
+        let next = direction == .up ? max(0, index - 1) : min(model.rows.count - 1, index + 1)
+        model.chosen = model.rows[next].id
+    }
+
+    private func press(_ key: KeyPress) -> KeyPress.Result {
+        guard let row = chosenRow else { return .ignored }
+        switch (key.key, key.modifiers.contains(.command)) {
+        case (.return, false):
+            model.actions.showChanges(row.id)
+        case (.return, true):
+            guard let action = row.step.action else { return .ignored }
+            model.actions.next(action, row.id)
+        case (.delete, true) where row.canRemove && !row.isMain:
+            model.actions.next(.remove, row.id)
+        case ("o", true):
+            guard let tab = row.tab else { return .ignored }
+            model.actions.goToTab(tab)
+        default:
+            return .ignored
         }
-        let line = NSView(frame: NSRect(x: 0, y: y + 71, width: bounds.width, height: 1))
-        line.wantsLayer = true
-        line.layer?.backgroundColor = Theme.hairline.cgColor
-        addSubview(line)
-    }
-
-    private func detailLine(_ row: WorktreeRowModel) -> String {
-        var parts = [row.tabTitle ?? "No tab"]
-        if row.commitsAhead > 0 { parts.append(row.commitsAhead == 1 ? "1 commit" : "\(row.commitsAhead) commits") }
-        if row.changedCount > 0 { parts.append("\(row.changedCount) changed") }
-        if !row.conflictFiles.isEmpty { parts.append(row.conflictFiles.joined(separator: ", ")) }
-        if let also = row.alsoChangedIn { parts.append(also) }
-        if let reason = row.removeReason, !row.canRemove { parts.append(reason) }
-        return parts.joined(separator: "    ")
-    }
-
-    @discardableResult
-    private func addButton(_ title: String, x: CGFloat, y: CGFloat, id: String, name: String, action: Selector) -> CGFloat {
-        let button = PanelButton(title: title, target: self, action: action)
-        button.bezelStyle = .inline
-        button.isBordered = false
-        button.font = .systemFont(ofSize: 11, weight: .medium)
-        button.identifier = NSUserInterfaceItemIdentifier(id)
-        button.setAccessibilityLabel("\(title) \(name)")
-        let width = max(52, button.intrinsicContentSize.width + 8)
-        button.frame = NSRect(x: x, y: y, width: width, height: 20)
-        addSubview(button)
-        return x + width + 4
-    }
-
-    @objc private func newTask() { onNewTask?() }
-    @objc private func openPressed(_ sender: NSButton) { onOpen?(sender.identifier?.rawValue ?? "") }
-    @objc private func reviewPressed(_ sender: NSButton) { onReview?(sender.identifier?.rawValue ?? "") }
-    @objc private func mergePressed(_ sender: NSButton) { onMerge?(sender.identifier?.rawValue ?? "") }
-    @objc private func removePressed(_ sender: NSButton) { onRemove?(sender.identifier?.rawValue ?? "") }
-
-    private static func icon(_ state: WorktreeState) -> String {
-        switch state {
-        case .unknown: return "?"
-        case .working: return "…"
-        case .needsYou: return "!"
-        case .conflict: return "⚠"
-        case .notCommitted: return "●"
-        case .ready: return "✓"
-        case .nothingToMerge: return "–"
-        }
-    }
-
-    private static func color(_ state: WorktreeState) -> NSColor {
-        switch state {
-        case .conflict, .needsYou: return Theme.statusPermission
-        case .unknown: return Theme.statusFailed
-        case .working, .notCommitted, .ready, .nothingToMerge: return Theme.mutedText
-        }
+        return .handled
     }
 }

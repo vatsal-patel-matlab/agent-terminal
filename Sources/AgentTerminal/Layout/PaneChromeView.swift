@@ -207,7 +207,7 @@ final class PaneChromeView: NSView {
 
     private func borderColor(focused: Bool) -> NSColor {
         guard isSplit else { return Theme.hairline }
-        if focused { return Theme.accent.withAlphaComponent(0.7) }
+        if focused { return Theme.accentText.withAlphaComponent(0.7) }
         if status.isWaitingOrAsking, let mark = StatusMark(status) {
             return mark.color.withAlphaComponent(0.5)
         }

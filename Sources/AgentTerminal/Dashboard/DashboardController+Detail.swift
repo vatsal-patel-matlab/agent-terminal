@@ -4,14 +4,53 @@ import Foundation
 /// What the right side shows.
 extension DashboardController {
     func fillDetail() {
+        defer { holdUnreadRequest() }
         guard let row = model.selectedRow else {
             model.detail = nil
             return
         }
-        let detail = row.task.map { taskDetail(row, id: $0) } ?? agentDetail(row)
+        var detail: DashboardDetail
+        if let task = row.task {
+            detail = taskDetail(row, id: task)
+        } else if row.pane != nil {
+            detail = agentDetail(row)
+        } else {
+            detail = DashboardDetail(
+                id: row.id, name: row.name, mark: row.mark, meta: row.project, folder: row.worktree ?? "", controls: .worktree(hasTab: worktreeTab(row) != nil)
+            )
+        }
+        detail.worktree = row.worktree.flatMap(workspace.worktreeRow(at:))
+        // A half written comment keeps its page, also when the agent leaves this folder.
+        if detail.worktree == nil, workspace.review.panel.isCommenting, detail.id == model.detail?.id {
+            detail.worktree = model.detail?.worktree
+        }
+        detail.hasConversation = row.pane != nil || row.task != nil
         if detail.request?.id != model.detail?.request?.id { model.denying = false }
         model.detail = detail
         model.syncInbox()
+        showReview()
+    }
+
+    /// A request that takes the place of another one, or comes with a page that the user did not choose,
+    /// cannot be allowed at once: the keys were meant for what was there before.
+    private func holdUnreadRequest() {
+        let now = ShownRequest(row: model.detail?.id, page: model.shownPage, request: shownRequest()?.id)
+        defer {
+            lastShown = now
+            userMoved = false
+        }
+        guard now.request != nil, now.request != lastShown.request else { return }
+        let movedByItself = !userMoved && (now.row != lastShown.row || now.page != lastShown.page)
+        guard lastShown.request != nil || (lastShown.row != nil && movedByItself) else { return }
+        lockAllow()
+    }
+
+    /// The same review page as beside the terminals, so its comments are there too.
+    private func showReview() {
+        guard workspace.dashboardVisible, model.shownPage == .changes, let path = model.detail?.worktree?.id else { return }
+        reviewBox.take(workspace.review.panel)
+        workspace.reviewSource = nil
+        workspace.review.show(path)
     }
 
     private func taskDetail(_ row: DashboardRow, id: UUID) -> DashboardDetail {
@@ -34,11 +73,9 @@ extension DashboardController {
             request: requests.oldest(in: pane),
             healthNote: health[pane]?.note(status: status, now: Date())?.text,
             controls: .agent(
-                isFinished: DashboardModel.isFinished(status: status, turnsCompleted: turnsCompleted(pane)),
-                inGit: git != nil, hasOwnBranch: git != nil && git?.worktreePath != git?.mainPath
+                isStarting: status == .noAgent, canMove: workspace.canMoveToCopy(pane)
             ),
-            turns: activity.turns(of: pane).map { deskTurn($0, status: status) },
-            delivery: MessageDelivery(status: status),
+            neighbours: workspace.canMoveToCopy(pane) ? workspace.neighbours(of: pane) : [],
             queue: queue.items.enumerated().map { index, item in
                 DeskMessage(
                     id: item.id, text: item.text, isSending: index == 0 && queue.state == .sending, maybeSent: item.maybeSent
@@ -50,52 +87,8 @@ extension DashboardController {
 
     private func meta(_ row: DashboardRow, pane: PaneID, git: PaneGitSnapshot?) -> String {
         var parts = [row.project]
-        if let branch = git?.status.branch { parts.append(GitBarText.displayBranch(branch)) }
-        let changed = workspace.changedFiles(of: pane).count
-        if changed > 0 { parts.append(changed == 1 ? "1 changed file" : "\(changed) changed files") }
+        if let branch = git?.status.branch.map({ GitBarText.displayBranch($0) }), branch != row.name { parts.append(branch) }
         if let goal = workspace.goal(of: pane) { parts.append(goal) }
         return parts.joined(separator: "  ·  ")
-    }
-
-    private static let clock: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
-
-    func deskTurn(_ turn: AgentTurn, status: AgentStatus) -> DeskTurn {
-        let count = turn.steps.count
-        let seconds = Int((turn.endedAt ?? Date()).timeIntervalSince(turn.startedAt))
-        return DeskTurn(
-            id: turn.id, timeText: Self.clock.string(from: turn.startedAt), prompt: turn.prompt,
-            bars: turn.steps.map { slot(.from($0.kind)) }, steps: ActivityLog.grouped(turn.steps).map(deskStep),
-            workText: "\(count == 1 ? "1 step" : "\(count) steps"), \(Self.durationText(seconds))",
-            stateLine: stateLine(turn, status: status), reply: turn.reply
-        )
-    }
-
-    private func stateLine(_ turn: AgentTurn, status: AgentStatus) -> DeskTurn.StateLine? {
-        switch turn.state {
-        case .finished: return nil
-        case .failed: return .init(text: "Claude stopped with an error", isFailure: true)
-        case .interrupted: return .init(text: "You stopped this", isFailure: false)
-        case .working:
-            // A command that waits for permission is not running yet.
-            if status.isWaitingOrAsking { return .init(text: "Waiting for you", isFailure: false) }
-            guard status == .working else { return nil }
-            return .init(text: turn.steps.last { $0.open }?.text ?? "Thinking", isFailure: false)
-        }
-    }
-
-    private func deskStep(_ entry: ActivityLog.Entry) -> DeskStep {
-        DeskStep(
-            id: entry.id, kind: slot(.from(entry.kind)), text: entry.text,
-            duration: entry.open ? "now" : ToolStep.durationText(entry.durationMs) ?? "",
-            indent: entry.agentID == nil ? 0 : 1, children: entry.grouped.map(deskStep)
-        )
-    }
-
-    static func durationText(_ seconds: Int) -> String {
-        seconds < 60 ? "\(max(0, seconds))s" : "\(seconds / 60)m \(seconds % 60)s"
     }
 }

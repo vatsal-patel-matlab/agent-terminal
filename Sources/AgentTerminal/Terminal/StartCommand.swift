@@ -15,6 +15,7 @@ final class StartCommand {
         command: String,
         session: TerminalPaneSession,
         paneOpen: @escaping () -> Bool,
+        onTyped: @escaping () -> Void = {},
         onNotReady: @escaping () -> Void
     ) {
         stop()
@@ -25,7 +26,7 @@ final class StartCommand {
             Task { @MainActor in
                 self?.tick(
                     command: command, session: session, deadline: deadline,
-                    paneOpen: paneOpen, onNotReady: onNotReady
+                    paneOpen: paneOpen, onTyped: onTyped, onNotReady: onNotReady
                 )
             }
         }
@@ -46,6 +47,7 @@ final class StartCommand {
         session: TerminalPaneSession,
         deadline: Date,
         paneOpen: () -> Bool,
+        onTyped: () -> Void,
         onNotReady: () -> Void
     ) {
         if sent || cancelled { stop(); return }
@@ -59,6 +61,7 @@ final class StartCommand {
         sent = true
         stop()
         PromptSender.send(command, to: session.terminalView)
+        onTyped()
         Log.git.info("pane=\(session.paneID, privacy: .public) start command typed")
     }
 }

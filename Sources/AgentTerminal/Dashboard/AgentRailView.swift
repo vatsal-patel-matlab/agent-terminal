@@ -21,8 +21,8 @@ struct AgentRailView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(RailButtonStyle())
-                .padding(12)
-                .help("Starts another agent with its own branch")
+                .padding(8)
+                .help("Starts another agent in your project")
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -30,28 +30,26 @@ struct AgentRailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(headline)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color(model.summary.needsYouCount > 0 ? Theme.statusPermission : Theme.text))
-                .lineLimit(1)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Agents").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(Theme.text))
+            if let news {
+                Text(news).font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color(model.summary.needsYouCount > 0 ? Theme.statusPermission : Theme.mutedText))
+            }
             Spacer()
             if !model.empty { groupMenu }
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 14)
-        .padding(.top, 14)
-        .padding(.bottom, 6)
+        .lineLimit(1)
+        .padding(.leading, 16)
+        .padding(.trailing, 10)
+        .padding(.top, 10)
     }
 
-    /// The one thing to know, not four numbers.
-    private var headline: String {
+    /// The one thing to know, or nothing.
+    private var news: String? {
         let summary = model.summary
-        if summary.needsYouCount > 0 {
-            return summary.needsYouCount == 1 ? "1 needs you" : "\(summary.needsYouCount) need you"
-        }
-        if summary.working > 0 { return "\(summary.working) working" }
-        return model.empty ? "Agents" : "All quiet"
+        if summary.needsYouCount > 0 { return summary.needsYouCount == 1 ? "1 needs you" : "\(summary.needsYouCount) need you" }
+        return summary.working > 0 ? "\(summary.working) working" : nil
     }
 
     private var groupMenu: some View {
@@ -77,7 +75,7 @@ struct AgentRailView: View {
             Button("Continue", action: actions.continueWaiting)
                 .buttonStyle(DashboardButtonStyle(kind: .filled))
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
 
@@ -94,19 +92,20 @@ struct AgentRailView: View {
             .padding(.horizontal, 8)
             .padding(.bottom, 12)
         }
+        .scrollIndicators(.never)
         .onHover { model.pointerOverList = $0 }
     }
 
     private func sectionHead(_ section: DashboardSection) -> some View {
         HStack(spacing: 6) {
             Text(section.title).foregroundStyle(Color(Theme.mutedText))
-            Text(section.countText).foregroundStyle(Color(Theme.mutedText).opacity(0.7))
+            Text(section.countText).foregroundStyle(Color(Theme.mutedText)).fontWeight(.regular)
             Spacer()
         }
-        .font(.system(size: 11, weight: .medium))
-        .padding(.horizontal, 12)
+        .font(.system(size: 11, weight: .semibold))
+        .padding(.horizontal, 8)
         .padding(.top, 14)
-        .padding(.bottom, 4)
+        .padding(.bottom, 5)
         .contextMenu {
             if model.grouping != .status {
                 Button("Stop all in this group…") { actions.stopGroup(section.id) }
@@ -126,7 +125,7 @@ private struct RailButtonStyle: ButtonStyle {
             .font(.system(size: 13))
             .foregroundStyle(Color(Theme.text))
             .padding(.horizontal, 12)
-            .frame(height: 34)
+            .frame(height: 30)
             .background(Color.white.opacity(configuration.isPressed ? 0.12 : 0.06))
             .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
             .contentShape(Rectangle())

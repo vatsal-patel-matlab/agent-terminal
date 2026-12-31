@@ -37,12 +37,14 @@ extension WorkspaceController {
         guard dashboardVisible, event.window === window else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags == .command, let dashboard else { return false }
-        // While you write, these keys belong to your message, not to a request.
-        let isWriting = dashboard.model.isWriting
+        // On the changes page, Command+Return belongs to the comment.
+        if dashboard.model.shownPage == .changes, event.keyCode != Self.oKey { return false }
+        // While you type in the terminal, these keys belong to Claude, not to a request.
+        let isTyping = typingSession != nil
         switch event.keyCode {
-        case Self.returnKey:
-            if isWriting { dashboard.sendMessage() } else { dashboard.allow() }
-        case Self.deleteKey where !isWriting && !dashboard.model.denying:
+        case Self.returnKey where !isTyping:
+            dashboard.allow()
+        case Self.deleteKey where !isTyping && !dashboard.model.denying:
             dashboard.beginDeny()
         case Self.oKey:
             dashboard.openSelectedTab()
@@ -50,6 +52,11 @@ extension WorkspaceController {
             return false
         }
         return true
+    }
+
+    func takeNextStep() {
+        guard dashboardVisible else { return }
+        dashboard?.takeNextStep()
     }
 
     // MARK: Trying the work of an agent

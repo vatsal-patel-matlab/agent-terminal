@@ -1,41 +1,6 @@
 import AgentCore
 import AppKit
 
-struct DiffCommentDraft {
-    var path: String
-    var startLine: Int
-    var endLine: Int
-    var side: ReviewComment.Side
-    var code: String
-
-    /// Old and new lines together are about the new text, because that is what Claude can still find.
-    init?(path: String, lines: [DiffLine]) {
-        let new = lines.filter { $0.kind != .removed }
-        side = new.isEmpty ? .old : .new
-        let used = new.isEmpty ? lines : new
-        let numbers = used.compactMap { new.isEmpty ? $0.oldNumber : $0.newNumber }
-        guard let first = numbers.first, let last = numbers.last else { return nil }
-        self.path = path
-        startLine = first
-        endLine = last
-        code = used.map(\.text).joined(separator: "\n")
-    }
-}
-
-/// Where the user is in the diff, so a reload can go back there.
-struct DiffPlace {
-    var path: String
-    var offset: Int
-}
-
-enum DiffRow {
-    case file(Int)
-    case binary(Int)
-    case hunk(Int, Int)
-    case line(Int, Int, Int)
-    case tooLarge
-}
-
 @MainActor
 final class DiffKeyTable: NSTableView {
     var onKey: ((NSEvent) -> Bool)?
@@ -46,112 +11,123 @@ final class DiffKeyTable: NSTableView {
     }
 }
 
+/// Draws the selection in our colour, with a bar at the left edge.
+@MainActor
+final class DiffSelectionRow: NSTableRowView {
+    private static let barWidth: CGFloat = 3
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        Theme.selection.setFill()
+        bounds.fill()
+        Theme.accentText.setFill()
+        NSRect(x: 0, y: 0, width: Self.barWidth, height: bounds.height).fill()
+    }
+}
+
+/// One row of the diff. It draws itself, because layout per row is too slow for 50,000 lines.
 @MainActor
 final class DiffRowView: NSTableCellView {
-    private let label = NSTextField(labelWithString: "")
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        label.lineBreakMode = .byTruncatingTail
-        label.allowsExpansionToolTips = true
-        addSubview(label)
+    struct FileHeader {
+        var file: DiffFile
+        var folded: Bool
+        var note: String?
+        /// False when there is nothing to fold or count.
+        var hasLines: Bool
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
-
-    override func layout() {
-        super.layout()
-        label.frame = bounds.insetBy(dx: 8, dy: 1)
+    private enum Content {
+        case empty
+        case file(FileHeader)
+        case hunk(String, action: String?)
+        case line(DiffLine, mate: DiffLine?)
+        case message(String, NSColor)
     }
 
-    func show(_ row: DiffRow, files: [DiffFile], folded: Set<String>, notes: [String: String], tooLarge: Bool) {
+    private var content = Content.empty
+
+    override var isFlipped: Bool { true }
+
+    static func height(of row: DiffRow?, in list: DiffRowList, hasSubtitle: Bool, width: CGFloat) -> CGFloat {
+        switch row {
+        case .file: return hasSubtitle ? DiffFileHeaderDrawing.tallHeight : DiffFileHeaderDrawing.height
+        case .binary, .tooLarge: return 32
+        case .hunk: return 24
+        case .line(let file, let hunk, let line):
+            return DiffLineDrawing.height(of: list.files[file].hunks[hunk].lines[line], width: width)
+        case nil: return DiffLineDrawing.rowHeight
+        }
+    }
+
+    func show(_ row: DiffRow, in list: DiffRowList, folded: Set<String>, notes: [String: String], tooLarge: Bool, hunkAction: String?) {
         switch row {
         case .file(let index):
-            guard files.indices.contains(index) else { return }
-            showFile(
-                files[index], folded: folded.contains(files[index].path), note: notes[files[index].path], counts: !tooLarge
-            )
+            let file = list.files[index]
+            showFile(FileHeader(
+                file: file, folded: folded.contains(file.path), note: notes[file.path], hasLines: !tooLarge && !file.isBinary
+            ))
         case .binary(let index):
-            guard files.indices.contains(index) else { return }
-            let size = files[index].byteSize.map { "\($0) bytes" } ?? "size unknown"
-            label.stringValue = "    \(VisibleText.show(files[index].path))  \(size)"
-            label.textColor = Theme.mutedText
-            setAccessibilityLabel("Binary \(files[index].path), \(size)")
+            let size = list.files[index].byteSize.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
+            showMessage("Not a text file, " + (size ?? "size unknown"), color: Theme.mutedText)
         case .hunk(let file, let hunk):
-            guard files.indices.contains(file), files[file].hunks.indices.contains(hunk) else { return }
-            label.stringValue = VisibleText.show(files[file].hunks[hunk].header)
-            label.textColor = Theme.mutedText
-            setAccessibilityLabel(label.stringValue)
-        case .line(let file, let hunk, let line):
-            guard files.indices.contains(file), files[file].hunks.indices.contains(hunk),
-                  files[file].hunks[hunk].lines.indices.contains(line)
-            else { return }
-            showLine(files[file].hunks[hunk].lines[line])
+            let text = Self.place(of: list.files[file].hunks[hunk])
+            show(.hunk(text, action: hunkAction), spoken: text)
+        case .line(let file, let hunk, let index):
+            let line = list.files[file].hunks[hunk].lines[index]
+            show(.line(line, mate: list.mate(file: file, hunk: hunk, line: index)), spoken: "\(DiffLineDrawing.word(line.kind)) \(line.text)")
         case .tooLarge:
-            label.stringValue = tooLarge ? "Too large to show" : ""
-            label.textColor = Theme.statusPermission
-            setAccessibilityLabel("Too large to show")
+            showMessage("These changes are too large to show line by line", color: Theme.statusPermission)
         }
     }
 
-    private func showFile(_ file: DiffFile, folded: Bool, note: String?, counts: Bool) {
-        let mark = folded ? "▸" : "▾"
-        let letter = Self.letter(file.change)
-        let sign = Self.sign(file.change)
-        var text = "\(mark) \(letter)  \(sign) \(VisibleText.show(file.path))"
-        if file.change == .renamed, let old = file.oldPath {
-            text += "  ← \(VisibleText.show(old))"
-        }
-        if counts { text += "   +\(file.added) −\(file.removed)" }
-        if let note { text += "   \(note)" }
-        label.stringValue = text
-        label.textColor = Theme.text
-        setAccessibilityLabel(
-            "\(Self.word(file.change)) \(file.path), \(file.added) added, \(file.removed) removed"
-                + (note.map { ", \($0)" } ?? "") + (folded ? ", folded" : "")
-        )
+    private func show(_ content: Content, spoken: String, toolTip: String? = nil) {
+        self.content = content
+        self.toolTip = toolTip
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel(spoken)
+        needsLayout = true
+        needsDisplay = true
     }
 
-    private func showLine(_ line: DiffLine) {
-        let old = line.oldNumber.map(String.init) ?? ""
-        let new = line.newNumber.map(String.init) ?? ""
-        let sign: String
-        let word: String
-        switch line.kind {
-        case .added: sign = "+"; word = "added"; label.textColor = Theme.statusDone
-        case .removed: sign = "−"; word = "removed"; label.textColor = Theme.mutedText
-        case .context: sign = " "; word = "context"; label.textColor = Theme.text
-        }
-        label.stringValue = "\(old.padding(toLength: 5, withPad: " ", startingAt: 0)) \(new.padding(toLength: 5, withPad: " ", startingAt: 0)) \(sign) \(line.text)"
-        setAccessibilityLabel("\(word) \(line.text)")
+    private func showMessage(_ text: String, color: NSColor) {
+        show(.message(text, color), spoken: text)
     }
 
-    private static func letter(_ change: DiffFile.Change) -> String {
-        switch change {
-        case .added: return "A"
-        case .modified: return "M"
-        case .deleted: return "D"
-        case .renamed: return "R"
-        }
+    private func showFile(_ header: FileHeader) {
+        let file = header.file
+        var spoken = "\(DiffFileHeaderDrawing.word(file.change)) \(file.path)"
+        if header.hasLines { spoken += ", \(file.added) added, \(file.removed) removed" }
+        if let subtitle = header.subtitle { spoken += ", \(subtitle)" }
+        if header.folded { spoken += ", folded" }
+        show(.file(header), spoken: spoken, toolTip: ["\(DiffFileHeaderDrawing.word(file.change)): \(file.path)", header.subtitle].compactMap { $0 }.joined(separator: "\n"))
     }
 
-    private static func sign(_ change: DiffFile.Change) -> String {
-        switch change {
-        case .added: return "+"
-        case .modified: return "±"
-        case .deleted: return "−"
-        case .renamed: return "→"
-        }
+    /// The function that Git found there, or the line.
+    private static func place(of hunk: DiffHunk) -> String {
+        let parts = hunk.header.components(separatedBy: "@@")
+        let function = parts.count > 2 ? parts[2...].joined(separator: "@@").trimmingCharacters(in: .whitespaces) : ""
+        if !function.isEmpty { return VisibleText.show(function) }
+        return hunk.lines.first.flatMap { $0.newNumber ?? $0.oldNumber }.map { "Line \($0)" } ?? ""
     }
 
-    private static func word(_ change: DiffFile.Change) -> String {
-        switch change {
-        case .added: return "Added"
-        case .modified: return "Modified"
-        case .deleted: return "Deleted"
-        case .renamed: return "Renamed"
+    override func draw(_ dirtyRect: NSRect) {
+        switch content {
+        case .empty: return
+        case .file(let header): DiffFileHeaderDrawing.draw(header, in: bounds)
+        case .hunk(let text, let action): DiffLineDrawing.drawHunk(text, action: action, in: bounds)
+        case .line(let line, let mate): DiffLineDrawing.draw(line, mate: mate, in: bounds)
+        case .message(let text, let color):
+            DiffInk.draw(text, font: .systemFont(ofSize: 12), color: color, in: bounds.insetBy(dx: 28, dy: 0))
         }
+    }
+}
+
+extension DiffRowView.FileHeader {
+    var subtitle: String? { Self.subtitle(file: file, note: note) }
+
+    static func subtitle(file: DiffFile, note: String?) -> String? {
+        let old = file.change == .renamed ? file.oldPath.map { "Was \($0)" } : nil
+        let parts = [old, note.map { "⚠ \($0)" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "   ")
     }
 }

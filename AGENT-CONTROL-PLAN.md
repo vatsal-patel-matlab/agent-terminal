@@ -83,7 +83,7 @@ Several in one slot: the lowest row of this table wins. Height and outline carry
 
 "Agents" is a fixed place in front of the first tab. Cmd+0 opens it and goes back to the tab you came from. It replaces the terminals on screen; the shells keep running.
 
-**While it is open, no terminal is visible.** `isOnScreen` must return false for every pane, and `refreshAfterUserFocus` must not mark the focused pane as seen. Otherwise alerts stay silent, Done turns into Ready, and held permission requests are let go, although you saw nothing.
+**While it is open, only the terminal of the chosen agent is visible (section 19).** `isOnScreen` must return false for every other pane, and `refreshAfterUserFocus` must not mark the focused pane as seen. Otherwise alerts stay silent, Done turns into Ready, and held permission requests are let go, although you saw nothing.
 
 ### 4.1 The list
 
@@ -458,3 +458,16 @@ of the hand-test table with anything you could not check, and stop.
 - [x] The page, drawn with sample data in both widths, and its keys
 - [ ] By hand, with real Claude: ask, add a task while it works, answer a question, Try it
 - [ ] VoiceOver
+
+## 19. C10: The real terminal on the page (asked for on 2026-12-31)
+
+**Why:** our own conversation and message field did less than Claude Code itself. **This replaces "Right" and "Message field" of section 18.**
+
+- The page shows the running terminal of the chosen agent. It is the same terminal as in its tab, moved, not a copy or a second session.
+- A click on an agent, or Return in the list, puts the cursor in its terminal. Cmd+Option+Left goes back to the list, Cmd+Option+Right to the terminal.
+- The terminal on the page counts as on screen: Claude asks for permission in it, and its alerts are not shown. On the Changes page it does not count.
+- While you type in the terminal, Cmd+Return and Cmd+Delete never answer a request.
+- Queued prompts, a health note and a request that is still held appear under the terminal.
+
+- [x] The code
+- [ ] By hand: type, answer a permission, switch agents, go to the tab and back

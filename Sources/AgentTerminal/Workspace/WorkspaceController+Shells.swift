@@ -16,13 +16,15 @@ extension WorkspaceController {
     func endSession(_ pane: PaneID) {
         guard let session = sessions.removeValue(forKey: pane) else { return }
         onPaneClosed?(pane)
+        // This order keeps the choice on the Agents page: its task stops, then the agent goes, then its folder.
+        dashboard?.paneClosed(pane)
+        store.remove(pane: pane)
+        startingAgents[pane] = nil
         gitMonitor?.paneClosed(pane)
         startCommands[pane]?.stop()
         startCommands[pane] = nil
         pendingTasks[pane] = nil
-        store.remove(pane: pane)
         lastMessages[pane] = nil
-        dashboard?.paneClosed(pane)
         session.terminateShell()
         Log.app.info("pane closed pane=\(pane, privacy: .public)")
     }
@@ -74,6 +76,12 @@ extension WorkspaceController {
 
     func focusedSession() -> TerminalPaneSession? {
         sessions[model.focusedPane]
+    }
+
+    /// The terminal that has the keyboard, in its tab or on the Agents page.
+    var typingSession: TerminalPaneSession? {
+        guard let view = window?.firstResponder else { return nil }
+        return sessions.values.first { $0.terminalView === view }
     }
 
     func anyRunningCommand() -> Bool {

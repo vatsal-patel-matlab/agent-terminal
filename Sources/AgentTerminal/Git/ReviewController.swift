@@ -4,10 +4,12 @@ import Foundation
 /// The review page: which worktree it shows, its diff, and the comments of every worktree.
 @MainActor
 final class ReviewController {
-    let panel = ReviewPanelView()
+    let panel: ReviewPanelView
+    let source: SourceControlController
     /// Panes with an agent in this folder.
     var agentsIn: (String) -> [PaneID] = { _ in [] }
     var statusOf: (PaneID) -> AgentStatus = { _ in .noAgent }
+    var baseOf: (String) -> DiffBase? = { _ in nil }
     var warningsFor: (String) -> [OverlapWarning] = { _ in [] }
     /// Asks which tab, when more than one agent works here.
     var choosePane: ([PaneID]) -> PaneID? = { $0.first }
@@ -18,12 +20,23 @@ final class ReviewController {
     private(set) var worktree: String?
     private(set) var shown = DiffLoad()
     private(set) var comments: [String: [ReviewComment]] = [:]
-    private var scope = ReviewScope.allChanges
+    private var scope = ReviewScope.notCommitted { didSet { source.model.selected = scope } }
     private var loadNumber = 0
     private let loader: DiffLoader
 
-    init(loader: DiffLoader) {
+    init(loader: DiffLoader, source given: SourceControlController? = nil) {
         self.loader = loader
+        let source = given ?? SourceControlController(maker: ChangeMaker(runner: .shared))
+        self.source = source
+        var actions = SourceControlActions()
+        let relay = ActionRelay()
+        actions.connect(to: source, relay: relay)
+        panel = ReviewPanelView(source: source.model, actions: actions)
+        relay.select = { [weak self] in self?.toggle($0) }
+        relay.leave = { [weak self] in self?.panel.onEscape?() }
+        relay.focusDiff = { [weak self] in self?.panel.diff.focus() }
+        panel.diff.onHunk = { [weak self] hunk in Task { await self?.source.stage(hunk) } }
+        source.model.selected = scope
         panel.onScopeChange = { [weak self] scope in
             self?.scope = scope
             self?.reload(keepPlace: false)
@@ -42,7 +55,40 @@ final class ReviewController {
         shown = DiffLoad()
         panel.cancelComment()
         panel.diff.show(shown, notes: [:], keepPlace: false)
+        source.show(path)
+        scope = .notCommitted
+        refreshHeader()
         reload(keepPlace: false)
+        Task { await self.showBranchWhenClean(path) }
+    }
+
+    /// Without open edits, the work of the branch is what there is to read.
+    private func showBranchWhenClean(_ path: String) async {
+        await source.refresh()
+        guard path == worktree, scope == .notCommitted, source.model.status.kind == .ready, source.model.changes.isEmpty else { return }
+        scope = .allChanges
+        refreshHeader()
+        await load(keepPlace: false)
+    }
+
+    /// A second click on the same row goes back to everything.
+    private func toggle(_ wanted: ReviewScope) {
+        let next = wanted == scope && wanted != .allChanges ? .notCommitted : wanted
+        panel.choose(next)
+    }
+
+    /// After a write of our own: nobody has to be asked before the lines change.
+    func sourceChanged() async {
+        leaveMissingFile()
+        await load(keepPlace: true)
+    }
+
+    /// The chosen file was staged, committed or discarded, so its row is somewhere else or gone.
+    private func leaveMissingFile() {
+        guard let file = scope.file, source.model.selectedItem == nil else { return }
+        let elsewhere = source.model.items.first { $0.file.path == file }
+        scope = elsewhere?.scope ?? .notCommitted
+        refreshHeader()
     }
 
     func reload(keepPlace: Bool) {
@@ -53,7 +99,7 @@ final class ReviewController {
         guard let worktree else { return }
         loadNumber += 1
         let number = loadNumber
-        let loaded = await loader.load(worktree: worktree, scope: scope)
+        let loaded = await loader.load(worktree: worktree, scope: scope, against: baseOf(worktree))
         // Another worktree or scope was chosen while Git was working.
         guard number == loadNumber else { return }
         shown = loaded
@@ -63,9 +109,15 @@ final class ReviewController {
 
     /// Lines never jump under the mouse: a change only offers "Reload", unless nothing is shown yet.
     func checkForChanges() async {
+        await source.refresh()
         guard let worktree, shown.stamp != nil || shown.failed else { return }
+        if scope.file != nil, source.model.selectedItem == nil {
+            leaveMissingFile()
+            await load(keepPlace: false)
+            return
+        }
         let number = loadNumber
-        let stamp = await loader.stamp(worktree: worktree)
+        let stamp = await loader.stamp(worktree: worktree, against: baseOf(worktree))
         guard number == loadNumber, let stamp, stamp != shown.stamp else { return }
         if shown.files.isEmpty {
             await load(keepPlace: false)
@@ -76,6 +128,7 @@ final class ReviewController {
 
     func refreshHeader() {
         guard let worktree else { return }
+        source.refreshAgents()
         let agents = agentsIn(worktree)
         let count = comments[worktree]?.count ?? 0
         let name = shown.branch.map { GitBarText.displayBranch($0) } ?? (worktree as NSString).lastPathComponent
@@ -84,7 +137,7 @@ final class ReviewController {
             title: name + target, scope: scope, load: shown, commentCount: count,
             sendTitle: agents.count == 1 && statusOf(agents[0]).isMidTurn ? "Add to queue" : "Send to Claude",
             sendEnabled: count > 0 && !agents.isEmpty,
-            sendHint: agents.isEmpty ? "Open Claude in this worktree first" : nil
+            sendHint: agents.isEmpty ? "Start Claude here to send comments" : nil
         )
     }
 

@@ -6,6 +6,7 @@ struct RequestDock: View {
     let request: HeldRequest
     @ObservedObject var model: DashboardModelView
     let actions: DashboardActions
+    @FocusState private var writesReason: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -71,6 +72,9 @@ struct RequestDock: View {
                 .frame(height: 28)
                 .background(Color(Theme.window))
                 .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
+                .focused($writesReason)
+                .onAppear { writesReason = true }
+                .onExitCommand { model.denying = false }
                 .onSubmit(actions.sendDeny)
                 .accessibilityLabel("Reason")
             Button("Cancel") { model.denying = false }
@@ -105,7 +109,7 @@ struct RequestDock: View {
     private func code(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 12.5, design: .monospaced))
-            .foregroundStyle(Color(DashboardLook.bright))
+            .foregroundStyle(Color(Theme.text))
             .textSelection(.enabled)
     }
 

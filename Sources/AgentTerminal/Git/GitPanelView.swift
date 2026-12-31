@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 enum GitPanelPage {
     case worktrees
@@ -17,16 +18,16 @@ final class GitPanelView: NSView {
     private let review: ReviewPanelView
     private let resizeEdge = PanelResizeEdge()
 
-    private let worktreesTab = NSButton(title: "Worktrees", target: nil, action: nil)
-    private let reviewTab = NSButton(title: "Review", target: nil, action: nil)
-    private lazy var fillButton = StripIconButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Fill window") { [weak self] in
+    private lazy var tabs = NSHostingView(rootView: pageTabs)
+    private lazy var fillButton = StripIconButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Fill window (⌥⌘↩)") { [weak self] in
         self?.onFillWindow?()
     }
     private lazy var closeButton = StripIconButton(symbol: "xmark", label: "Close") { [weak self] in
         self?.onClose?()
     }
     private let hairline = NSView()
-    private(set) var page: GitPanelPage = .worktrees
+    private(set) var page: GitPanelPage = .review
+    var worktreeCount = 0 { didSet { if worktreeCount != oldValue { tabs.rootView = pageTabs; needsLayout = true } } }
 
     init(review: ReviewPanelView) {
         self.review = review
@@ -37,21 +38,14 @@ final class GitPanelView: NSView {
         }
         wantsLayer = true
         layer?.backgroundColor = Theme.window.cgColor
-        [worktreesTab, reviewTab].forEach {
-            $0.bezelStyle = .inline
-            $0.isBordered = false
-            $0.font = .systemFont(ofSize: 11, weight: .medium)
-        }
-        worktreesTab.target = self
-        worktreesTab.action = #selector(showWorktrees)
-        worktreesTab.setAccessibilityLabel("Worktrees")
-        reviewTab.target = self
-        reviewTab.action = #selector(showReview)
-        reviewTab.setAccessibilityLabel("Review")
+        layer?.cornerRadius = Theme.paneRadius
+        layer?.masksToBounds = true
+        layer?.borderWidth = 1
+        layer?.borderColor = Theme.hairline.cgColor
         hairline.wantsLayer = true
         hairline.layer?.backgroundColor = Theme.hairline.cgColor
-        [worktreesTab, reviewTab, fillButton, closeButton, hairline, worktrees, review, resizeEdge].forEach(addSubview)
-        show(page: .worktrees)
+        [tabs, fillButton, closeButton, hairline, worktrees, review, resizeEdge].forEach(addSubview)
+        show(page: page)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Git panel")
@@ -64,11 +58,26 @@ final class GitPanelView: NSView {
         self.page = page
         worktrees.isHidden = page != .worktrees
         review.isHidden = page != .review
-        worktreesTab.contentTintColor = page == .worktrees ? Theme.text : Theme.mutedText
-        reviewTab.contentTintColor = page == .review ? Theme.text : Theme.mutedText
-        worktreesTab.setAccessibilityValue(page == .worktrees ? "selected" : "")
-        reviewTab.setAccessibilityValue(page == .review ? "selected" : "")
+        tabs.rootView = pageTabs
         needsLayout = true
+    }
+
+    /// The Agents page shows the same review. The one on screen has it.
+    func takeReview() {
+        guard review.superview !== self else { return }
+        addSubview(review, positioned: .below, relativeTo: resizeEdge)
+        show(page: page)
+    }
+
+    private var pageTabs: PageTabs<GitPanelPage> {
+        PageTabs(
+            items: [
+                .init(id: .review, title: "Changes"),
+                // One is only the project folder itself.
+                .init(id: .worktrees, title: "Worktrees", count: worktreeCount > 1 ? worktreeCount : 0),
+            ],
+            selected: page, select: { [weak self] in self?.onSelectPage?($0) }
+        )
     }
 
     func setFillsWindow(_ fills: Bool) {
@@ -79,29 +88,17 @@ final class GitPanelView: NSView {
 
     override func layout() {
         super.layout()
-        let button: CGFloat = 22
-        closeButton.frame = NSRect(x: bounds.width - button - 8, y: bounds.height - 30, width: button, height: button)
-        fillButton.frame = NSRect(x: closeButton.frame.minX - button - 4, y: bounds.height - 30, width: button, height: button)
-        worktreesTab.frame = NSRect(x: 10, y: bounds.height - 30, width: 78, height: 20)
-        reviewTab.frame = NSRect(x: 90, y: bounds.height - 30, width: 58, height: 20)
-        hairline.frame = NSRect(x: 0, y: bounds.height - 36, width: bounds.width, height: 1)
-        let body = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - 36))
+        let button: CGFloat = 24, header: CGFloat = 38, buttonY = bounds.height - 31
+        closeButton.frame = NSRect(x: bounds.width - button - 8, y: buttonY, width: button, height: button)
+        fillButton.frame = NSRect(x: closeButton.frame.minX - button - 4, y: buttonY, width: button, height: button)
+        tabs.frame = NSRect(x: 12, y: bounds.height - 32, width: tabs.fittingSize.width, height: 26)
+        hairline.frame = NSRect(x: 0, y: bounds.height - header, width: bounds.width, height: 1)
+        let body = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - header))
         worktrees.frame = body
-        review.frame = body
+        if review.superview === self { review.frame = body }
         resizeEdge.frame = NSRect(x: 0, y: 0, width: PanelResizeEdge.width, height: bounds.height)
-        layer?.borderWidth = 1
-        layer?.borderColor = Theme.hairline.cgColor
-    }
-
-    @objc private func showWorktrees() {
-        onSelectPage?(.worktrees)
-    }
-
-    @objc private func showReview() {
-        onSelectPage?(.review)
     }
 }
-
 
 /// The left edge of the panel. Drag it to make the panel wider.
 @MainActor

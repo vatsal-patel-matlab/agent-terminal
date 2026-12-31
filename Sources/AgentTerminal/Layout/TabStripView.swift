@@ -46,7 +46,7 @@ final class TabStripView: NSView {
         static let gap: CGFloat = 4
         static let itemHeight: CGFloat = 28
         static let minTabWidth: CGFloat = 110
-        static let maxTabWidth: CGFloat = 200
+        static let maxTabWidth: CGFloat = 160
     }
 
     weak var delegate: TabStripViewDelegate?
@@ -85,7 +85,7 @@ final class TabStripView: NSView {
         scrollView.verticalScrollElasticity = .none
         scrollView.documentView = tabContainer
         gapMarker.wantsLayer = true
-        gapMarker.layer?.backgroundColor = Theme.accent.cgColor
+        gapMarker.layer?.backgroundColor = Theme.accentText.cgColor
         gapMarker.isHidden = true
         agentsButton.bezelStyle = .inline
         agentsButton.isBordered = false

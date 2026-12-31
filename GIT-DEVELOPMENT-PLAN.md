@@ -10,7 +10,8 @@ Build one sub-step (G1 to G7) at a time and do its test before the next one.
 | D1 | Where does a new task start from? Claude Code's default is the newest `main` **on the remote**, so work that you merged but did not push is missing. | **Your current commit.** The sheet can switch to "Latest from remote" for one task. |
 | D2 | Where does the diff appear? | **A panel on the right, inside the main window.** Claude stays visible next to it. One shortcut makes it full width. |
 | D3 | Who commits Claude's work? | **Claude does.** A button sends "Commit your work". The app never writes commits of its own, except the merge commit. |
-| D4 | Where does a merge go? | **Into the branch that is open in your main folder,** on this Mac only. The app never pushes and never opens pull requests. |
+| D4 | Where does a merge go? | **Through a pull request, when the project has a remote.** main, develop, staging and other shared branches are never merged into on this Mac. The app itself never pushes: a button asks Claude to push and open the pull request, after a sheet that names both branches. Without a remote, work is merged into the branch that is open in your main folder. |
+| D7 | May the app commit and push itself? | **Yes, on a click or key of the user. This changes D3 and D4.** The Changes page stages, commits, undoes the last commit that is not pushed, discards to the Trash, fetches, pulls (fast-forward only) and pushes. It never forces a push, and a push to a shared branch asks first. Buttons that ask Claude to commit stay. |
 | D5 | Must tests pass before a merge? | **No, but it is said clearly.** The button reads "Merge without tests". Conflicts and uncommitted work do block. |
 | D6 | Is a Git bar under every pane that is in a Git folder fine? It costs one text line. | **Yes,** with "Show Git Bar" in the View menu to turn it off. |
 
@@ -20,7 +21,7 @@ Three agents work on one project at the same time without touching each other's 
 
 **Before:** two agents in one folder overwrite each other. You look at changes in another program and type feedback by hand.
 
-**After:** Cmd+Shift+N, type a task, Return. A new tab opens with its own branch, its own folder and Claude at work. When it is done: review, comment, test, merge, clean up.
+**After:** Cmd+Shift+N, type a task, Return. A new tab opens with Claude at work in the project folder. With "Work in a separate copy" ticked, it gets its own branch and folder. When it is done: review, comment, test, merge, clean up.
 
 | Your feature | Where in this plan |
 |---|---|
@@ -32,12 +33,12 @@ Three agents work on one project at the same time without touching each other's 
 | Inline code review | 4.5, G6 |
 | Safe merge workflow | 4.7, G7 |
 
-**Not in this plan:** push, pull requests, editing files, side-by-side diff, syntax colours in the diff, staging single lines, solving conflicts in the app, Git graphs, version control other than Git.
+**Not in this plan:** editing files, side-by-side diff, syntax colours in the diff, staging single lines (blocks can be staged), stash, amending, solving conflicts in the app, Git graphs, version control other than Git.
 
 ## 2. Safety rules
 
 1. **Nothing is merged, removed or committed without your click on that exact item.**
-2. **No force, ever.** Never `--force`, `branch -D`, `reset --hard`, `clean`, `stash`, `checkout` or `push`.
+2. **No force, ever.** Never `--force`, `branch -D`, `reset --hard`, `clean`, `stash` or `checkout`. A plain `push` runs only from the push button (D7).
 3. **What you saw is what is merged.** The merge uses the commit id on screen, not the branch name. If the branch moved, you look again.
 4. **Any doubt blocks the button,** and the reason is shown. A Git error is never read as "no changes".
 5. **Looking never disturbs an agent.** Reading status takes no Git lock.
@@ -423,6 +424,14 @@ Use `Process` for this, **not** a SwiftTerm view: SwiftTerm 1.21.0 asks for the 
 
 **Finish:** search the log for a branch name, a file name and a comment: no hits.
 
+### G8 Changes page as source control
+
+- [x] Staged, changed and conflicted files, with stage, unstage, stage block and discard
+- [x] Commit, undo the last local commit, push, pull, fetch, switch and create a branch
+- [x] Rules in `AgentCore/Git`, tests with real temporary repositories
+- [x] Commit, stage and push tried in the real app on a practice repository
+- [ ] Discard, pull, branch switch and stage block tried in the real app
+
 ## 7. Test by hand
 
 Only in the practice folder. It needs a commit:
@@ -435,7 +444,7 @@ cd ~/Desktop/agent-test && git add -A && git commit --allow-empty -m "Start"
 |---|---|---|
 | G2 | Change a file, add a file, commit | The bar follows within 5 seconds |
 | G2 | Start the app from the Dock | Git is found |
-| G3 | Cmd+Shift+N, "Create hello.txt with a poem" | New tab, own branch, Claude starts; the main folder has no `hello.txt` |
+| G3 | Cmd+Shift+N, tick "Work in a separate copy", "Create hello.txt with a poem" | New tab, own branch, Claude starts; the main folder has no `hello.txt` |
 | G3 | Use the same name again | Refused with the reason |
 | G3 | Put an `.env` into a finished worktree and press Remove | `.env` is named before anything is deleted |
 | G4 | Start Claude in two tabs in one folder | Both bars say "Shared with" |

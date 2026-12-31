@@ -3,9 +3,10 @@ import Foundation
 
 /// The questions that more than one part of the app asks Git. Nil always means "Git did not answer".
 extension GitRunner {
-    func status(in directory: String) async -> GitStatus {
+    /// `everyFile` names the files inside new folders, and not only the folders.
+    func status(in directory: String, everyFile: Bool = false) async -> GitStatus {
         let result = await run(
-            ["status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z"], in: directory, reading: true
+            ["status", "--porcelain=v2", "--branch", "--untracked-files=" + (everyFile ? "all" : "normal"), "-z"], in: directory, reading: true
         )
         guard result.exitCode == 0, !result.truncated else {
             Log.git.error("status failed exit=\(result.exitCode, privacy: .public)")
@@ -16,6 +17,39 @@ extension GitRunner {
             status.kind = .mergeInProgress
         }
         return status
+    }
+
+    /// The status with every new file and with the line counts.
+    func changes(in directory: String) async -> GitStatus? {
+        var status = await status(in: directory, everyFile: true)
+        guard status.kind != .unknown else { return nil }
+        guard !status.changes.isEmpty else { return status }
+        let staged = await run(["diff", "--cached", "--numstat", "-z"], in: directory, reading: true)
+        let unstaged = await run(["diff", "--numstat", "-z"], in: directory, reading: true)
+        status.changes.count(staged: staged.stdout, unstaged: unstaged.stdout)
+        return status
+    }
+
+    func remotes(in directory: String) async -> [String] {
+        GitPaths.lines(await run(["remote"], in: directory, reading: true).stdout)
+    }
+
+    /// The branch that was used last comes first.
+    func localBranches(in directory: String) async -> [String] {
+        let refs = await run(
+            ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"], in: directory, reading: true
+        )
+        return GitPaths.lines(refs.stdout)
+    }
+
+    /// The newest commits. Nil when Git did not answer.
+    func log(in directory: String) async -> [CommitEntry]? {
+        guard await head(in: directory) != nil else { return [] }
+        let limit = "--max-count=\(GitLimits.shownCommits)"
+        let log = await run(["log", limit, "-z", "--format=" + CommitLog.format], in: directory, reading: true)
+        let local = await run(["rev-list", limit, "HEAD", "--not", "--remotes"], in: directory, reading: true)
+        guard log.exitCode == 0, local.exitCode == 0 else { return nil }
+        return CommitLog.parse(log.stdout, local: Set(GitPaths.lines(local.stdout)))
     }
 
     func head(in directory: String) async -> String? {
@@ -49,6 +83,13 @@ extension GitRunner {
         let log = await run(["reflog", "show", "--format=%gs", "refs/heads/\(branch)", "--"], in: directory, reading: true)
         guard log.exitCode == 0, !log.truncated else { return nil }
         return GitPaths.lines(log.stdout).contains { $0.hasPrefix("commit") || $0.hasPrefix("cherry-pick") }
+    }
+
+    /// Nil without a remote branch. Reads what the last fetch saw, and does not use the network.
+    func remoteBranches(in directory: String) async -> RemoteBranches? {
+        let refs = await run(["for-each-ref", "--format=" + RemoteBranches.format, "refs/remotes"], in: directory, reading: true)
+        guard refs.exitCode == 0, !refs.truncated else { return nil }
+        return RemoteBranches.parse(String(decoding: refs.stdout, as: UTF8.self).split(separator: "\n").map(String.init))
     }
 
     /// Commits that `to` has and `from` does not.

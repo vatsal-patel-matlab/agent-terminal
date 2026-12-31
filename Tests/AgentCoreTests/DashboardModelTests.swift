@@ -145,3 +145,23 @@ private func panes(in section: DashboardModel.Section) -> [PaneID] {
     #expect(dashboard.sections[0].rows[0].taskText == nil)
     #expect(dashboard.sections[0].rows[0].nowLine == "Reading files")
 }
+
+@Test func aStartingAgentIsListedAtOnce() {
+    var starting = agent(paneA, .noAgent, nowLine: "Claude is starting")
+    starting.isStarting = true
+    for grouping in DashboardGrouping.allCases {
+        #expect(model([starting, agent(paneB, .noAgent)], grouping: grouping).sections.flatMap { panes(in: $0) } == [paneA])
+    }
+    #expect(model([starting]).sections.map(\.title) == [DashboardModel.workingTitle])
+}
+
+@Test func worktreesWithoutAnAgentComeLast() {
+    let left = DashboardWorktree(path: "/shop/w/old", name: "old", project: "shop", line: "2 commits ready for main")
+    for grouping in DashboardGrouping.allCases {
+        let dashboard = DashboardModel(agents: [agent(paneA, .done)], worktrees: [left], grouping: grouping)
+        let last = dashboard.sections.last
+        #expect(last?.title == DashboardModel.noAgentTitle)
+        #expect(last?.rows.map(\.worktree) == ["/shop/w/old"])
+        #expect(last?.rows.first?.pane == nil)
+    }
+}

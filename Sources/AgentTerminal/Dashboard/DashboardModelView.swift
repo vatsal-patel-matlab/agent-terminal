@@ -1,5 +1,5 @@
 import AgentCore
-import Foundation
+import AppKit
 
 enum DashboardNowTone: Equatable {
     case normal
@@ -21,12 +21,21 @@ enum DashboardMark: Equatable {
     case status(AgentStatus)
     case later
     case stopped
+    case starting
+    case worktree
+
+    var color: NSColor {
+        guard case .status(let status) = self else { return Theme.mutedText }
+        return StatusMark(status)?.color ?? Theme.mutedText
+    }
 
     var word: String {
         switch self {
         case .later: return "Waiting to start"
         case .stopped: return "Stopped"
-        case .status(let status): return status.displayText ?? "No agent"
+        case .starting: return "Starting"
+        case .worktree: return "No agent"
+        case .status(let status): return status == .done ? DashboardModel.finishedTitle : status.displayText ?? "No agent"
         }
     }
 }
@@ -42,6 +51,7 @@ struct DashboardRow: Equatable, Identifiable {
     var id: String
     var pane: UUID?
     var task: UUID?
+    var worktree: String?
     var mark: DashboardMark
     var name: String
     var project: String
@@ -49,6 +59,7 @@ struct DashboardRow: Equatable, Identifiable {
     var nowTone: DashboardNowTone
     var pulse: [PulseSlot]
     var waitLine: String?
+    var metaLine: String
     var timeText: String
     var selected: Bool
 
@@ -64,33 +75,6 @@ struct DashboardSection: Equatable, Identifiable {
     var title: String
     var countText: String
     var rows: [DashboardRow]
-}
-
-/// One line of work inside a turn.
-struct DeskStep: Equatable, Identifiable {
-    var id: UUID
-    var kind: PulseSlot
-    var text: String
-    var duration: String
-    var indent: Int
-    var children: [DeskStep]
-}
-
-struct DeskTurn: Equatable, Identifiable {
-    struct StateLine: Equatable {
-        var text: String
-        var isFailure: Bool
-    }
-
-    var id: UUID
-    var timeText: String
-    var prompt: String?
-    var bars: [PulseSlot]
-    var steps: [DeskStep]
-    var workText: String
-    /// What it does now, or why it ended without an answer.
-    var stateLine: StateLine?
-    var reply: String?
 }
 
 struct DeskMessage: Equatable, Identifiable {
@@ -114,18 +98,32 @@ struct DashboardDetail: Equatable {
     var request: HeldRequest?
     var healthNote: String?
     var controls: DashboardControls
+    /// Other agents that work in the same project folder.
+    var neighbours: [String] = []
+    /// Its folder in Git. Nil outside Git, and until Git has answered.
+    var worktree: WorktreeRowModel?
+    /// False for a worktree in which no agent works.
+    var hasConversation = true
     /// Only for a task without an agent.
     var task: DashboardTaskNote?
-    var turns: [DeskTurn] = []
-    var delivery: MessageDelivery?
     var queue: [DeskMessage] = []
     /// Why the queue does not go on.
     var queueNote: String?
+
+    var hasNotices: Bool { request != nil || healthNote != nil || !queue.isEmpty }
+}
+
+enum DeskPage: Hashable {
+    /// The terminal in which Claude runs, or the text of a waiting task.
+    case conversation
+    case changes
 }
 
 struct DashboardActions {
     var select: (String) -> Void = { _ in }
+    /// Selects it and puts the cursor in its terminal.
     var open: (String) -> Void = { _ in }
+    var enterTerminal: () -> Void = {}
     var group: (DashboardGrouping) -> Void = { _ in }
     var newTask: () -> Void = {}
     var allow: () -> Void = {}
@@ -134,7 +132,6 @@ struct DashboardActions {
     var sendAnswer: () -> Void = {}
     var press: (DashboardAction) -> Void = { _ in }
     var runTry: () -> Void = {}
-    var sendMessage: () -> Void = {}
     var removeMessage: (UUID) -> Void = { _ in }
     var sendAgain: () -> Void = {}
     var pauseQueue: () -> Void = {}
@@ -142,6 +139,8 @@ struct DashboardActions {
     var clearFinished: () -> Void = {}
     var stopGroup: (String) -> Void = { _ in }
     var continueWaiting: () -> Void = {}
+    var showPage: (DeskPage) -> Void = { _ in }
+    var nextStep: () -> Void = {}
 }
 
 /// UI-only dashboard state. The controller fills every field; views never talk to AgentStore.
@@ -158,15 +157,12 @@ final class DashboardModelView: ObservableObject {
     @Published var denying = false
     @Published var denyReason = ""
     @Published var allowLocked = false
-    /// Unsent messages, by row.
-    @Published var drafts: [String: String] = [:]
-    @Published var messageProblem: String?
+    /// What the user chose last. It stays when another agent is chosen.
+    @Published var page: DeskPage = .conversation
     @Published var showsTryIt = false
     @Published var tryCommand = ""
     /// Counts up each time the page opens, so the list gets the keyboard.
     @Published var timesShown = 0
-    /// The cursor is in the message field.
-    var isWriting = false
     /// Question form state. QuestionDetailView binds to this.
     let inbox = InboxModel()
 
@@ -176,6 +172,13 @@ final class DashboardModelView: ObservableObject {
 
     var selectedRow: DashboardRow? {
         rows.first(where: \.selected)
+    }
+
+    /// What the chosen row can show: no changes outside Git, no conversation without an agent.
+    var shownPage: DeskPage {
+        guard let detail else { return .conversation }
+        if !detail.hasConversation { return .changes }
+        return detail.worktree == nil ? .conversation : page
     }
 
     func syncInbox() {

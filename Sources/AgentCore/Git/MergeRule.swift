@@ -25,8 +25,8 @@ public enum MergeOffer: Equatable, Sendable {
     public var title: String {
         switch self {
         case .askToCommit: return "Ask Claude to commit"
-        case .askToMergeIn(let branch): return "Ask Claude to merge \(branch) in"
-        case .openMainFolder: return "Open main folder"
+        case .askToMergeIn(let branch): return "Ask Claude to update from \(branch)"
+        case .openMainFolder: return "Open main folder in a tab ↗"
         }
     }
 
@@ -55,12 +55,15 @@ public struct MergeInput: Equatable, Sendable {
     public var worktreeCommit: String?
     /// The branch open in the main folder. It is not always called main.
     public var targetBranch: String
+    /// The team's branch, or the branch of an environment.
+    public var targetIsShared: Bool
 
     public init(
         agentWorkingInWorktree: Bool, agentWorkingInMain: Bool, worktreeClean: Bool?,
         conflict: Bool?, conflictFiles: [String], mainHasBranch: Bool, mainClean: Bool?,
         mergeInProgress: Bool, testsPassedForThisCommit: Bool?, mainHasNewerCommits: Int,
-        shownCommit: String, worktreeCommit: String?, targetBranch: String = "main"
+        shownCommit: String, worktreeCommit: String?, targetBranch: String = "main",
+        targetIsShared: Bool = false
     ) {
         self.agentWorkingInWorktree = agentWorkingInWorktree
         self.agentWorkingInMain = agentWorkingInMain
@@ -75,12 +78,14 @@ public struct MergeInput: Equatable, Sendable {
         self.shownCommit = shownCommit
         self.worktreeCommit = worktreeCommit
         self.targetBranch = targetBranch
+        self.targetIsShared = targetIsShared
     }
 }
 
 public enum MergeRule {
     public static func checks(_ input: MergeInput) -> [MergeCheck] {
         [
+            sharedCheck(input),
             agentCheck(input),
             commitMovedCheck(input),
             worktreeCleanCheck(input),
@@ -97,6 +102,14 @@ public enum MergeRule {
 
     public static func buttonTitle(testsPassed: Bool) -> String {
         testsPassed ? "Merge" : "Merge without tests"
+    }
+
+    private static func sharedCheck(_ input: MergeInput) -> MergeCheck {
+        let title = "\(input.targetBranch) can be merged into on this Mac"
+        guard input.targetIsShared else { return MergeCheck(title: title, detail: "Ready", verdict: .pass, offer: nil) }
+        return MergeCheck(
+            title: title, detail: "\(input.targetBranch) is a shared branch. Use a pull request.", verdict: .block, offer: nil
+        )
     }
 
     private static func agentCheck(_ input: MergeInput) -> MergeCheck {
@@ -186,7 +199,7 @@ public enum MergeRule {
         if !clean {
             return MergeCheck(
                 title: "Main folder is ready",
-                detail: "The main folder has changed files.",
+                detail: "Your main folder has uncommitted files. Commit or stash them first.",
                 verdict: .block, offer: .openMainFolder
             )
         }

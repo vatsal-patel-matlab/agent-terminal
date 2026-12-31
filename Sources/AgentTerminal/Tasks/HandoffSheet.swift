@@ -181,7 +181,7 @@ private struct HandoffForm: View {
         }
         .padding(22)
         .frame(width: 560)
-        .background(Color(nsColor: DashboardLook.sheet))
+        .background(Color(nsColor: Theme.raised))
     }
 
     private var filesLabel: String {

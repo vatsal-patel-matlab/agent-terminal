@@ -1,12 +1,9 @@
 import AgentCore
 import AppKit
+import Combine
+import SwiftUI
 
-enum ReviewScope: String {
-    case allChanges = "All changes"
-    case notCommitted = "Not committed"
-}
-
-/// Review page: header, scope, diff, comments, send.
+/// The Changes page: files and commit first, then the lines of what is chosen, then the comments.
 @MainActor
 final class ReviewPanelView: NSView {
     var onScopeChange: ((ReviewScope) -> Void)?
@@ -17,53 +14,38 @@ final class ReviewPanelView: NSView {
     var onEscape: (() -> Void)?
 
     let diff = DiffTableView()
-    private let header = NSTextField(labelWithString: "")
-    private let counts = NSTextField(labelWithString: "")
-    private let scopeButton = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let commentCount = NSTextField(labelWithString: "")
-    private let sendHint = NSTextField(labelWithString: "")
-    private let clearButton = NSButton(title: "Clear", target: nil, action: nil)
-    private let sendButton = NSButton(title: "Send to Claude", target: nil, action: nil)
+    private let source: SourceControlModel
+    private let sourceView: NSHostingView<SourceControlView>
+    private let sourceEdge = NSView()
+    private var watching: AnyCancellable?
+    private let bars = ReviewBarModel()
+    private lazy var header = NSHostingView(rootView: headerBar(isNarrow: true))
+    private lazy var footer = NSHostingView(rootView: footerBar(isNarrow: true))
     private let editor = CommentEditor()
     private var pending: DiffCommentDraft?
+    private var isNarrow = true
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(source: SourceControlModel, actions: SourceControlActions) {
+        self.source = source
+        sourceView = NSHostingView(rootView: SourceControlView(model: source, actions: actions))
+        super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = Theme.window.cgColor
-        header.font = .systemFont(ofSize: 12, weight: .medium)
-        header.textColor = Theme.text
-        counts.font = .systemFont(ofSize: 11)
-        counts.textColor = Theme.mutedText
-        commentCount.font = .systemFont(ofSize: 11)
-        commentCount.textColor = Theme.mutedText
-        sendHint.font = .systemFont(ofSize: 11)
-        sendHint.textColor = Theme.statusPermission
-        sendHint.lineBreakMode = .byTruncatingTail
-        scopeButton.font = .systemFont(ofSize: 11)
-        scopeButton.addItems(withTitles: [ReviewScope.allChanges.rawValue, ReviewScope.notCommitted.rawValue])
-        scopeButton.target = self
-        scopeButton.action = #selector(scopeChanged)
-        scopeButton.setAccessibilityLabel("Diff scope")
-        [clearButton, sendButton].forEach {
-            $0.bezelStyle = .inline
-            $0.isBordered = false
-            $0.font = .systemFont(ofSize: 11, weight: .medium)
-        }
-        clearButton.target = self
-        clearButton.action = #selector(pressClear)
-        clearButton.setAccessibilityLabel("Clear comments")
-        sendButton.target = self
-        sendButton.action = #selector(pressSend)
-        sendButton.setAccessibilityLabel("Send to Claude")
-        sendButton.contentTintColor = Theme.accent
+        header.sizingOptions = []
+        sourceView.sizingOptions = []
+        sourceEdge.wantsLayer = true
+        sourceEdge.layer?.backgroundColor = Theme.hairline.cgColor
+        // The model tells before it changes, and the height depends on what it is after.
+        watching = source.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.needsLayout = true }
+        footer.sizingOptions = []
         diff.onReload = { [weak self] in self?.onReload?() }
+        diff.onShowAllChanges = { [weak self] in self?.choose(.allChanges) }
         diff.onEscape = { [weak self] in self?.escape() }
         diff.onComment = { [weak self] draft in self?.beginComment(draft) }
         editor.onCancel = { [weak self] in self?.cancelComment() }
         editor.onAdd = { [weak self] text in self?.finishComment(text) }
-        [header, scopeButton, counts, diff, commentCount, sendHint, clearButton, sendButton, editor].forEach(addSubview)
-        setAccessibilityLabel("Review")
+        [sourceView, header, diff, footer, editor, sourceEdge].forEach(addSubview)
+        setAccessibilityLabel("Changes")
     }
 
     @available(*, unavailable)
@@ -73,64 +55,109 @@ final class ReviewPanelView: NSView {
         title: String, scope: ReviewScope, load: DiffLoad, commentCount: Int,
         sendTitle: String, sendEnabled: Bool, sendHint: String?
     ) {
-        header.stringValue = title
-        header.toolTip = title
-        scopeButton.selectItem(withTitle: scope.rawValue)
-        counts.stringValue = Self.counts(load)
-        counts.textColor = load.failed ? Theme.statusFailed : Theme.mutedText
-        self.commentCount.stringValue = commentCount == 1 ? "1 comment" : "\(commentCount) comments"
-        clearButton.isEnabled = commentCount > 0
-        sendButton.title = sendTitle
-        sendButton.setAccessibilityLabel(sendTitle)
-        sendButton.isEnabled = sendEnabled
-        self.sendHint.stringValue = sendHint ?? ""
-        self.sendHint.toolTip = sendHint
-        self.sendHint.isHidden = sendHint == nil
+        bars.title = title
+        bars.load = load
+        bars.commentCount = commentCount
+        bars.sendTitle = sendTitle
+        bars.sendEnabled = sendEnabled
+        bars.sendHint = sendHint
+        show(scope)
         needsLayout = true
     }
 
     var isCommenting: Bool { pending != nil }
 
-    private static func counts(_ load: DiffLoad) -> String {
-        if load.failed { return "⚠  Git did not answer" }
-        if load.stamp == nil { return "Loading…" }
-        if load.files.isEmpty { return "No changes" }
-        let files = load.files.count == 1 ? "1 file" : "\(load.files.count) files"
-        if load.tooLarge { return "\(files), too large to show" }
-        let added = load.files.reduce(0) { $0 + $1.added }
-        let removed = load.files.reduce(0) { $0 + $1.removed }
-        return "\(files)  +\(added) −\(removed)"
+    private func headerBar(isNarrow: Bool) -> ReviewHeaderBar {
+        ReviewHeaderBar(model: bars, isNarrow: isNarrow) { [weak self] in self?.choose($0) }
     }
 
+    private func footerBar(isNarrow: Bool) -> ReviewFooterBar {
+        ReviewFooterBar(
+            model: bars, isNarrow: isNarrow,
+            onClear: { [weak self] in self?.onClear?() }, onSend: { [weak self] in self?.onSend?() }
+        )
+    }
+
+    /// Wide: files on the left, lines on the right. Narrow: files above the lines.
     override func layout() {
         super.layout()
-        header.frame = NSRect(x: 12, y: bounds.height - 26, width: max(0, bounds.width - 24), height: 18)
-        scopeButton.frame = NSRect(x: bounds.width - 150, y: bounds.height - 50, width: 138, height: 22)
-        counts.frame = NSRect(x: 12, y: bounds.height - 46, width: max(0, bounds.width - 174), height: 16)
-        let footer: CGFloat = sendHint.stringValue.isEmpty ? 32 : 50
-        let editorHeight: CGFloat = editor.isHidden ? 0 : 88
-        editor.frame = NSRect(x: 8, y: footer, width: max(0, bounds.width - 16), height: editorHeight)
-        diff.frame = NSRect(
-            x: 0, y: footer + editorHeight,
-            width: bounds.width, height: max(0, bounds.height - 52 - footer - editorHeight)
-        )
-        commentCount.frame = NSRect(x: 12, y: 8, width: 100, height: 16)
-        sendButton.frame = NSRect(x: bounds.width - 120, y: 6, width: 112, height: 20)
-        clearButton.frame = NSRect(x: sendButton.frame.minX - 56, y: 6, width: 50, height: 20)
-        sendHint.frame = NSRect(x: 12, y: 28, width: max(0, bounds.width - 24), height: 16)
+        let isWide = bounds.width >= Self.wideWidth
+        let list = isWide ? Self.listWidth : bounds.width
+        let listHeight = isWide ? bounds.height : min(listHeight, (bounds.height * Self.largestListShare).rounded())
+        sourceView.frame = NSRect(x: 0, y: bounds.height - listHeight, width: list, height: listHeight)
+        sourceEdge.frame = isWide
+            ? NSRect(x: list, y: 0, width: 1, height: bounds.height)
+            : NSRect(x: 0, y: bounds.height - listHeight, width: bounds.width, height: 1)
+        let left = isWide ? list + 1 : 0
+        layoutDiff(in: NSRect(
+            x: left, y: 0, width: max(0, bounds.width - left), height: isWide ? bounds.height : bounds.height - listHeight
+        ))
     }
 
-    @objc private func scopeChanged() {
-        let title = scopeButton.titleOfSelectedItem ?? ReviewScope.allChanges.rawValue
-        onScopeChange?(ReviewScope(rawValue: title) ?? .allChanges)
+    private func layoutDiff(in box: NSRect) {
+        updateWidthClass(box.width)
+        let headerHeight = ReviewHeaderBar.height
+        let editorHeight = editor.isHidden ? 0 : CommentEditor.height
+        header.frame = NSRect(x: box.minX, y: box.height - headerHeight, width: box.width, height: headerHeight)
+        footer.isHidden = !bars.showsFooter(isNarrow: isNarrow)
+        footer.frame = NSRect(x: box.minX, y: 0, width: box.width, height: footerHeight)
+        editor.frame = NSRect(x: box.minX + 8, y: footerHeight + 8, width: max(0, box.width - 16), height: editorHeight)
+        let bottom = editor.isHidden ? footerHeight : editor.frame.maxY + 8
+        diff.frame = NSRect(x: box.minX, y: bottom, width: box.width, height: max(0, box.height - headerHeight - bottom))
     }
 
-    @objc private func pressClear() { onClear?() }
-    @objc private func pressSend() { onSend?() }
+    private static let wideWidth: CGFloat = 780
+    private static let listWidth: CGFloat = 320
+    private static let largestListShare: CGFloat = 0.52
+    private static let problemHeight: CGFloat = 70
 
+    /// As high as its rows, so a short list leaves the room to the lines.
+    private var listHeight: CGFloat {
+        let sections = source.sections
+        let rows = sections.reduce(0) { $0 + $1.files.count } + (source.showsCommits ? source.commits.count : 0)
+        let heads = sections.count + (source.commits.isEmpty ? 0 : 1) + (source.changes.isEmpty ? 1 : 0) + (source.isAgentWorking ? 1 : 0)
+        return SourceControlView.barHeight + (source.showsComposer ? SourceControlView.composerHeight : 0)
+            + (source.problem == nil ? 0 : Self.problemHeight)
+            + CGFloat(rows) * ChangeListView.rowHeight + CGFloat(heads) * ChangeListView.headHeight + 8
+    }
+
+    private var footerHeight: CGFloat {
+        guard bars.showsFooter(isNarrow: isNarrow) else { return 0 }
+        let showsSendHint = bars.commentCount > 0 && bars.sendHint != nil
+        return ReviewFooterBar.height + (showsSendHint ? ReviewFooterBar.hintHeight : 0)
+    }
+
+    private func updateWidthClass(_ width: CGFloat) {
+        let narrow = width < DiffInk.narrowWidth
+        guard narrow != isNarrow else { return }
+        isNarrow = narrow
+        header.rootView = headerBar(isNarrow: narrow)
+        footer.rootView = footerBar(isNarrow: narrow)
+    }
+
+    func focusFiles() {
+        // SwiftUI moves the keyboard only inside the view that has it already.
+        window?.makeFirstResponder(sourceView)
+        source.focusRequests += 1
+    }
+
+    /// From a click on a file or a commit.
+    func choose(_ scope: ReviewScope) {
+        guard scope != bars.scope else { return }
+        show(scope)
+        onScopeChange?(scope)
+    }
+
+    private func show(_ scope: ReviewScope) {
+        bars.scope = scope
+        diff.scope = scope
+    }
+
+    /// With a comment half written, this only moves it to the new lines.
     private func beginComment(_ draft: DiffCommentDraft) {
+        let keepsText = isCommenting
         pending = draft
-        editor.begin()
+        editor.begin(about: draft, keepsText: keepsText)
         needsLayout = true
     }
 

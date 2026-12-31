@@ -2,12 +2,17 @@ import AgentCore
 import Testing
 
 @Test func buttonsForEveryState() {
-    let working = DashboardControls.agent(isFinished: false, inGit: true, hasOwnBranch: true)
-    #expect(working.shown == [.openTab, .tryIt, .review])
+    let working = DashboardControls.agent(isStarting: false)
+    #expect(working.shown == [.tryIt, .openTab])
     #expect(working.more == [.handOff, .stop])
-    #expect(DashboardControls.agent(isFinished: true, inGit: true, hasOwnBranch: true).shown == [.openTab, .tryIt, .review, .merge])
-    #expect(DashboardControls.agent(isFinished: true, inGit: true, hasOwnBranch: false).shown == [.openTab, .tryIt, .review])
-    #expect(DashboardControls.agent(isFinished: true, inGit: false, hasOwnBranch: false).shown == [.openTab, .tryIt])
+    #expect(DashboardControls.agent(isStarting: false, canMove: true).more.first == .moveToCopy)
+    #expect(!working.more.contains(.moveToCopy))
+    // Nothing to try or to hand off before Claude runs.
+    #expect(DashboardControls.agent(isStarting: true).shown == [.openTab])
+    #expect(DashboardControls.agent(isStarting: true).more == [.stop])
+    #expect(DashboardControls.worktree(hasTab: false).shown == [.reopen])
+    #expect(DashboardControls.worktree(hasTab: true).shown == [.reopen, .openTab])
+    #expect(DashboardControls.worktree(hasTab: false).more == [.removeWorktree])
     #expect(DashboardControls.task(isStopped: false, canReopen: false).shown == [.startNow, .edit, .remove])
     #expect(DashboardControls.task(isStopped: true, canReopen: true).shown == [.reopen, .remove])
     #expect(DashboardControls.task(isStopped: true, canReopen: false).shown == [.startNow, .remove])

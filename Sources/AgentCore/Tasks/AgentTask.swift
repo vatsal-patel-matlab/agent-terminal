@@ -23,6 +23,8 @@ public struct AgentTask: Equatable, Sendable, Identifiable {
     public var id: UUID
     public var text: String
     public var projectFolder: String
+    /// Off: Claude works in the project folder itself, and can still make a worktree when asked.
+    public var usesWorktree: Bool
     /// Also the worktree name. The branch is `WorktreeName.branchName(for:)`.
     public var name: String
     public var goal: String
@@ -37,6 +39,7 @@ public struct AgentTask: Equatable, Sendable, Identifiable {
         id: UUID = UUID(),
         text: String,
         projectFolder: String,
+        usesWorktree: Bool = true,
         name: String,
         goal: String = "",
         start: StartCondition = .now,
@@ -48,6 +51,7 @@ public struct AgentTask: Equatable, Sendable, Identifiable {
         self.id = id
         self.text = text
         self.projectFolder = projectFolder
+        self.usesWorktree = usesWorktree
         self.name = name
         self.goal = goal.trimmingCharacters(in: .whitespacesAndNewlines)
         self.start = start
@@ -57,9 +61,10 @@ public struct AgentTask: Equatable, Sendable, Identifiable {
         self.stoppedReason = stoppedReason
     }
 
-    /// Where Claude Code puts the worktree of this name.
+    /// Where the work is: the project folder, or where Claude Code puts the worktree of this name.
     public var worktreePath: String {
-        "\(projectFolder)/\(GitLimits.worktreeFolder)/\(name)"
+        guard usesWorktree else { return projectFolder }
+        return "\(projectFolder)/\(GitLimits.worktreeFolder)/\(name)"
     }
 
     public var branchName: String {

@@ -7,6 +7,7 @@ extension DashboardController {
         DashboardActions(
             select: { [weak self] id in self?.select(id) },
             open: { [weak self] id in self?.open(id) },
+            enterTerminal: { [weak self] in self?.leaveChanges() },
             group: { [weak self] grouping in self?.grouping = grouping; self?.reload() },
             newTask: { [weak self] in self?.workspace.presentNewTask() },
             allow: { [weak self] in self?.allow() },
@@ -15,55 +16,101 @@ extension DashboardController {
             sendAnswer: { [weak self] in self?.sendAnswer() },
             press: { [weak self] action in self?.press(action) },
             runTry: { [weak self] in self?.runTry() },
-            sendMessage: { [weak self] in self?.sendMessage() },
             removeMessage: { [weak self] id in self?.changeQueue { $0.remove(id, pane: $1) } },
             sendAgain: { [weak self] in self?.changeQueue { $0.sendAgain($1) } },
             pauseQueue: { [weak self] in self?.changeQueue { $0.pause($1) } },
             resumeQueue: { [weak self] in self?.changeQueue { $0.resume($1) } },
             clearFinished: { [weak self] in self?.clearFinished() },
             stopGroup: { [weak self] key in self?.stopGroup(key) },
-            continueWaiting: { [weak self] in self?.workspace.continueWaitingTasks() }
+            continueWaiting: { [weak self] in self?.workspace.continueWaitingTasks() },
+            showPage: { [weak self] page in
+                if page == .conversation { self?.leaveChanges() } else { self?.show(page: page) }
+            },
+            nextStep: { [weak self] in self?.takeNextStep() }
         )
     }
 
-    private func select(_ id: String) {
+    func select(_ id: String) {
         guard id != selectedID else { return }
         selectedID = id
-        model.messageProblem = nil
+        userMoved = true
+        // A question that waits comes before the changes.
+        if requests.oldest(in: UUID(uuidString: id).map(PaneID.init(rawValue:)) ?? PaneID()) != nil {
+            model.page = .conversation
+        }
         model.showsTryIt = false
         reload()
+    }
+
+    /// Like a click on a tab: type at once. On the changes page, only the agent changes.
+    func open(_ id: String) {
+        select(id)
+        if model.shownPage == .conversation { focusTerminal() }
+    }
+
+    private func focusTerminal() {
+        // The terminal is in the window one step later.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let pane = shownTerminal else { return }
+            workspace.sessions[pane]?.focus()
+        }
     }
 
     func press(_ action: DashboardAction) {
         switch action {
         case .openTab: openSelectedTab()
         case .tryIt: beginTry()
-        case .review: selectedPane().map(workspace.openReview)
-        case .merge: mergeSelected()
+        case .moveToCopy: selectedPane().map(workspace.presentMoveToCopy)
         case .handOff: workspace.presentHandoff(from: selectedPane())
         case .stop: selectedPane().map(workspace.stopAgent)
         case .startNow: startSelectedTask()
         case .edit: editSelectedTask()
         case .remove: removeSelectedTask()
-        case .reopen: openSelectedTask()
+        case .reopen: startSelectedWorktree()
+        case .removeWorktree: model.detail?.worktree.map { workspace.perform(.remove, on: $0.id) }
         }
     }
 
-    // MARK: Talking
+    // MARK: Pages
 
-    /// Now if Claude is ready, otherwise into the queue of its tab.
-    func sendMessage() {
-        guard let detail = model.detail, let delivery = detail.delivery, delivery != .openTheTab,
-              let pane = selectedPane(), let text = model.drafts[detail.id]
-        else { return }
-        if let problem = workspace.queue.say(text, to: pane) {
-            model.messageProblem = QueueText.message(for: problem)
-            return
-        }
-        model.drafts[detail.id] = nil
-        model.messageProblem = nil
+    func show(page: DeskPage) {
+        model.page = page
+        userMoved = true
         reload()
+        guard model.shownPage == .changes else { return }
+        // The page is in the window one step later.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, model.shownPage == .changes else { return }
+            workspace.review.panel.diff.focus()
+        }
     }
+
+    func toggleChanges() {
+        guard model.detail?.worktree != nil else { return }
+        if model.shownPage == .changes { leaveChanges() } else { show(page: .changes) }
+    }
+
+    /// The terminal gets the keyboard. Without one, the list does.
+    func leaveChanges() {
+        show(page: .conversation)
+        if shownTerminal != nil { focusTerminal() } else { focusList() }
+    }
+
+    /// The same keys that move between split terminals.
+    func moveFocus(_ direction: FocusDirection) {
+        switch direction {
+        case .left: focusList()
+        case .right: leaveChanges()
+        case .up, .down: break
+        }
+    }
+
+    private func focusList() {
+        host.focus()
+        model.timesShown += 1
+    }
+
+    // MARK: Queue
 
     private func changeQueue(_ change: (QueueController, PaneID) -> Void) {
         guard let pane = selectedPane() else { return }
@@ -93,8 +140,8 @@ extension DashboardController {
     // MARK: Answering
 
     /// Only what the page shows can be answered, never a request that came a moment ago.
-    private func shownRequest() -> HeldRequest? {
-        model.detail?.request
+    func shownRequest() -> HeldRequest? {
+        model.shownPage == .conversation ? model.detail?.request : nil
     }
 
     func allow() {
@@ -122,17 +169,21 @@ extension DashboardController {
 
     private func finish(_ result: RequestController.AnswerResult) {
         model.denying = false
-        if result == .sent {
-            allowLock.lock(at: Date())
-            DispatchQueue.main.asyncAfter(deadline: .now() + AllowLock.seconds + 0.05) { [weak self] in self?.reload() }
-        }
+        if result == .sent { lockAllow() }
         reload()
     }
 
-    func mergeSelected() {
-        guard let pane = selectedPane(), let path = workspace.gitMonitor?.snapshot(for: pane)?.worktreePath else { return }
-        workspace.focusPane(pane)
-        workspace.presentMerge(path)
+    func lockAllow() {
+        allowLock.lock(at: Date())
+        model.allowLocked = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + AllowLock.seconds + 0.05) { [weak self] in self?.reload() }
+    }
+
+    /// The next step of the chosen branch. A prompt to Claude shows up in its terminal.
+    func takeNextStep() {
+        guard let worktree = model.detail?.worktree, let action = worktree.step.action else { return }
+        workspace.perform(action, on: worktree.id, pane: selectedPane())
+        reload()
     }
 
     func startSelectedTask() {
@@ -157,9 +208,12 @@ extension DashboardController {
         workspace.presentNewTask(editing: task)
     }
 
-    func openSelectedTask() {
-        guard let id = model.selectedRow?.task, let task = tasks.task(id) else { return }
-        workspace.reopenTask(task)
+    private func startSelectedWorktree() {
+        if let id = model.selectedRow?.task, let task = tasks.task(id) {
+            workspace.reopenTask(task)
+        } else if let path = model.selectedRow?.worktree {
+            workspace.perform(.startClaude, on: path)
+        }
     }
 
     func clearFinished() {
@@ -170,6 +224,14 @@ extension DashboardController {
 
     func removeSelectedTask() {
         guard let id = model.selectedRow?.task else { return }
+        Task {
+            guard await workspace.askGit("Remove this task from the list?", detail: "Its text is deleted. Its files stay.", button: "Remove")
+            else { return }
+            removeTask(id)
+        }
+    }
+
+    private func removeTask(_ id: UUID) {
         tasks.remove(id)
         waitReasons[id] = nil
         saveTasks()

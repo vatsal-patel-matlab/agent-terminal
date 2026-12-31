@@ -45,14 +45,12 @@ public struct ActivityLog: Equatable, Sendable {
         public var errorKey: String?
         public var isStatus: Bool
         public var mark: Mark?
-        /// The prompt of a started turn, or Claude's answer at its end. In memory only, never logged.
-        public var message: String?
 
         public init(
             id: UUID = UUID(), at: Date, startedAt: Date? = nil, kind: ToolStep.Kind, text: String,
             durationMs: Int? = nil, toolUseID: String? = nil, agentID: String? = nil, indent: Int = 0,
             open: Bool = false, grouped: [Entry] = [], command: String? = nil, errorKey: String? = nil,
-            isStatus: Bool = false, mark: Mark? = nil, message: String? = nil
+            isStatus: Bool = false, mark: Mark? = nil
         ) {
             self.id = id
             self.at = at
@@ -69,7 +67,6 @@ public struct ActivityLog: Equatable, Sendable {
             self.errorKey = errorKey
             self.isStatus = isStatus
             self.mark = mark
-            self.message = message
         }
     }
 
@@ -107,7 +104,7 @@ public struct ActivityLog: Equatable, Sendable {
         switch event.kind {
         case .userPromptSubmit:
             endWait(&paneState, at: now)
-            addStatus(&paneState, at: now, text: "Task started", mark: .started, message: event.promptText.map(QueueText.withoutPasteMarks))
+            addStatus(&paneState, at: now, text: "Task started", mark: .started)
         case .preToolUse:
             startTool(&paneState, event: event, at: now, worktree: worktree)
         case .postToolUse:
@@ -123,7 +120,7 @@ public struct ActivityLog: Equatable, Sendable {
         case .stop:
             endWait(&paneState, at: now)
             closeOpen(&paneState, at: now)
-            addStatus(&paneState, at: now, text: "Finished", mark: .finished, message: event.lastMessage)
+            addStatus(&paneState, at: now, text: "Finished", mark: .finished)
         case .stopFailure:
             endWait(&paneState, at: now)
             closeOpen(&paneState, at: now)
@@ -150,12 +147,6 @@ public struct ActivityLog: Equatable, Sendable {
         endWait(&paneState, at: now)
         addStatus(&paneState, at: now, text: "Answered")
         panes[pane] = paneState
-    }
-
-    /// The conversation, oldest first.
-    public func turns(of pane: PaneID) -> [AgentTurn] {
-        let state = activity(of: pane)
-        return AgentTurn.turns(state.entries, open: state.open.values.sorted { $0.startedAt < $1.startedAt })
     }
 
     public func pulse(of pane: PaneID, now: Date) -> [Pulse] {
@@ -253,18 +244,11 @@ public struct ActivityLog: Equatable, Sendable {
 
     private func addStatus(
         _ pane: inout PaneActivity, at now: Date, text: String, kind: ToolStep.Kind = .other,
-        toolUseID: String? = nil, mark: Mark? = nil, message: String? = nil
+        toolUseID: String? = nil, mark: Mark? = nil
     ) {
         pane.entries.append(Entry(
-            at: now, kind: kind, text: text, toolUseID: toolUseID, isStatus: true, mark: mark,
-            message: message.flatMap(Self.kept)
+            at: now, kind: kind, text: text, toolUseID: toolUseID, isStatus: true, mark: mark
         ))
-    }
-
-    private static func kept(_ message: String) -> String? {
-        let text = VisibleText.show(message.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard !text.isEmpty else { return nil }
-        return text.count > QueueText.promptLimit ? text.prefix(QueueText.promptLimit) + "…" : text
     }
 
     private func trim(_ pane: inout PaneActivity) {

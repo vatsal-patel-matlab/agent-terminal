@@ -5,6 +5,8 @@ import Foundation
 @MainActor
 final class RepositoryMonitor {
     /// Something that is on screen changed.
+    /// Where the user last sent a pull request of this project.
+    var chosenTarget: (String) -> String? = { _ in nil }
     var onChange: (() -> Void)?
     /// Git was read again. A file can have new content while all counts stay the same.
     var onRefreshed: (() -> Void)?
@@ -38,6 +40,47 @@ final class RepositoryMonitor {
     var focusedWorktrees: [WorktreeSnapshot] {
         guard let pane = focusedPane, let repo = snapshots[pane]?.repositoryPath else { return [] }
         return worktreesByRepo[repo] ?? []
+    }
+
+    /// Worktrees of every repository that was read since the start.
+    var allWorktrees: [WorktreeSnapshot] {
+        worktreesByRepo.keys.sorted().flatMap { worktreesByRepo[$0] ?? [] }
+    }
+
+    /// Reads projects through their folder, because they may have no open tab.
+    func readProjects(_ folders: [String]) async {
+        for folder in folders {
+            guard GitPaths.exists(folder) else {
+                forget(folder)
+                continue
+            }
+            guard let place = await locate(folder: folder), let listed = await worktrees(in: place.worktree) else { continue }
+            let rows = await worktreeSnapshots(listed, known: [:])
+            guard worktreesByRepo[place.repository] != rows else { continue }
+            worktreesByRepo[place.repository] = rows
+            onChange?()
+        }
+    }
+
+    private func forget(_ main: String) {
+        guard let gone = worktreesByRepo.first(where: { $0.value.first?.info.path == main })?.key else { return }
+        worktreesByRepo[gone] = nil
+        onChange?()
+    }
+
+    func worktree(at path: String) -> WorktreeSnapshot? {
+        siblings(of: path).first { $0.info.path == path }
+    }
+
+    /// The worktrees of the same repository, the main folder first.
+    func siblings(of path: String) -> [WorktreeSnapshot] {
+        worktreesByRepo.values.first { $0.contains { $0.info.path == path } } ?? []
+    }
+
+    /// Any open tab of this repository, through which Git can be read again.
+    func paneNear(_ path: String) -> PaneID? {
+        let paths = Set(siblings(of: path).map(\.info.path))
+        return snapshots.values.first { paths.contains($0.worktreePath) }?.pane
     }
 
     /// Panes in this folder. Those with an agent come first.
@@ -124,15 +167,16 @@ final class RepositoryMonitor {
 
     private func read(_ pane: PaneID, worktree: String, repository: String) async {
         let started = Date()
-        let status = await runner.status(in: worktree)
-        let listed = await runner.worktrees(in: worktree)
+        let status = await runner.status(in: worktree, everyFile: true)
+        let listed = await worktrees(in: worktree)
         let main = listed?.first
         var ahead = 0
         if let target = main?.head, let commit = status.commit {
             ahead = await comparison(target: target, commit: commit, in: worktree).ahead ?? 0
         }
         var rows: [WorktreeSnapshot]?
-        if let listed, pane == focusedPane {
+        // The Agents page lists the worktrees of every open repository.
+        if let listed, pane == focusedPane || worktreesByRepo[repository] == nil {
             rows = await worktreeSnapshots(listed, known: [worktree: status])
         }
         // The pane may have closed while Git was working.

@@ -174,6 +174,7 @@ public struct TaskFile {
             "id": task.id.uuidString,
             "text": task.text,
             "projectFolder": task.projectFolder,
+            "usesWorktree": task.usesWorktree,
             "name": task.name,
             "start": encodeStart(task.start),
             "state": task.state.rawValue,
@@ -209,7 +210,9 @@ public struct TaskFile {
         let reason = object["stoppedReason"] as? String
         let mergedAt = doubleValue(object["mergedAt"]).map { Date(timeIntervalSince1970: $0) }
         return AgentTask(
-            id: id, text: text, projectFolder: project, name: name, goal: goal,
+            id: id, text: text, projectFolder: project,
+            // Files from before this choice: every task had a worktree then.
+            usesWorktree: object["usesWorktree"] as? Bool ?? true, name: name, goal: goal,
             start: start, state: state, pane: nil, mergedAt: mergedAt, stoppedReason: reason
         )
     }

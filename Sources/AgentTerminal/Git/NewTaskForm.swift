@@ -11,6 +11,7 @@ struct NewTaskForm: View {
     /// Empty while the name follows the task.
     @State private var ownName: String?
     @State private var startFrom = NewTaskStart.currentCommit
+    @State private var wantsWorktree = false
     @State private var hideWorktrees = true
     @State private var when = NewTaskWhen.now
     @State private var afterTaskIDs: Set<UUID> = []
@@ -34,7 +35,7 @@ struct NewTaskForm: View {
         .padding(.horizontal, Self.padding)
         .padding(.top, Self.padding)
         .frame(width: 620)
-        .background(Color(DashboardLook.sheet))
+        .background(Color(Theme.raised))
         .onAppear {
             fillFromEditedTask()
             focus = .task
@@ -53,7 +54,7 @@ struct NewTaskForm: View {
                     .allowsHitTesting(false)
             }
             TextEditor(text: $task)
-                .foregroundStyle(Color(DashboardLook.bright))
+                .foregroundStyle(Color(Theme.text))
                 .scrollContentBackground(.hidden)
                 .scrollIndicators(.never)
                 .focused($focus, equals: .task)
@@ -97,8 +98,8 @@ struct NewTaskForm: View {
     /// When and from where, in one place.
     private var startMenu: some View {
         ChipMenu(label: "Start", value: startText, symbol: "play") {
-            Toggle(isGit ? "Now, from \(project?.branchName ?? "")" : "Now", isOn: startsNow(.currentCommit))
-            if isGit { Toggle("Now, from the latest on the remote", isOn: startsNow(.latestFromRemote)) }
+            Toggle(usesWorktree ? "Now, from \(project?.branchName ?? "")" : "Now", isOn: startsNow(.currentCommit))
+            if usesWorktree { Toggle("Now, from the latest on the remote", isOn: startsNow(.latestFromRemote)) }
             if isGit, !model.waitTasks.isEmpty {
                 Section("After these are merged") {
                     ForEach(model.waitTasks) { Toggle($0.name, isOn: waits(for: $0.id, .afterMerged)) }
@@ -135,7 +136,14 @@ struct NewTaskForm: View {
             } else {
                 Text(hint).foregroundStyle(Color(Theme.mutedText))
             }
-            if project?.showHideWorktrees == true {
+            if isGit {
+                Toggle("Work in a separate copy (Git worktree)", isOn: worktreeChoice)
+                    .toggleStyle(.checkbox)
+                    .foregroundStyle(Color(Theme.text))
+                    .disabled(needsWorktree)
+                    .help(needsWorktree ? "Another task needs the branch of this one" : "For several agents at once in one project")
+            }
+            if usesWorktree, project?.showHideWorktrees == true {
                 Toggle("Hide the agents' folders from Git status", isOn: $hideWorktrees)
                     .toggleStyle(.checkbox)
                     .foregroundStyle(Color(Theme.mutedText))
@@ -147,14 +155,14 @@ struct NewTaskForm: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            if isGit {
+            if usesWorktree {
                 Image(systemName: "arrow.triangle.branch")
                     .foregroundStyle(Color(Theme.mutedText))
                     .accessibilityHidden(true)
                 TextField("Branch name", text: Binding(get: { name }, set: { if $0 != name { ownName = $0 } }))
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(Color(DashboardLook.codeText))
+                    .foregroundStyle(Color(Theme.codeText))
                     .help("The name of the branch and of the agent. Click to change it.")
                     .accessibilityLabel("Branch name")
             }
@@ -175,6 +183,18 @@ struct NewTaskForm: View {
     private var project: NewTaskProject? { model.project }
 
     private var isGit: Bool { project?.isGit == true }
+
+    /// Work that starts on the tested branch of another task cannot be in the project folder.
+    private var needsWorktree: Bool { model.needsWorktree || when == .afterTests }
+
+    private var usesWorktree: Bool { isGit && (wantsWorktree || needsWorktree) }
+
+    private var worktreeChoice: Binding<Bool> {
+        Binding(get: { usesWorktree }, set: { on in
+            wantsWorktree = on
+            if !on { startFrom = .currentCommit }
+        })
+    }
 
     private var name: String {
         ownName ?? WorktreeName.free(
@@ -213,6 +233,9 @@ struct NewTaskForm: View {
     private var problem: String? {
         guard let project else { return "Choose a project folder." }
         guard project.isGit else { return nil }
+        guard usesWorktree else {
+            return project.blocked == .noCommitYet ? nil : project.blocked?.reason
+        }
         return project.blocked?.reason ?? WorktreeName.refusal(
             name: name, existingFolders: project.existingFolders, existingBranches: project.existingBranches
         )
@@ -221,6 +244,11 @@ struct NewTaskForm: View {
     private var hint: String {
         guard let project else { return "" }
         guard project.isGit else { return "This folder is not in Git, so the agent works directly in it." }
+        guard usesWorktree else {
+            return project.hasAgent
+                ? "Another agent already works in \(project.name). Tick the box to keep their files apart."
+                : "Works directly in \(project.name), on \(project.branchName). You can ask Claude for a worktree later."
+        }
         guard when == .now else { return "Starts by itself, on its own branch. Your files stay as they are." }
         let own = "Works on its own branch. Your files stay as they are."
         guard startFrom == .currentCommit, project.uncommittedCount > 0 else { return own }
@@ -264,6 +292,7 @@ struct NewTaskForm: View {
         guard let edited = model.editing else { return }
         task = edited.text
         ownName = edited.name
+        wantsWorktree = edited.usesWorktree
         afterTaskIDs = Set(edited.start.waitsFor)
         switch edited.start {
         case .now: when = .now
@@ -278,48 +307,7 @@ struct NewTaskForm: View {
         onStart(NewTaskDraft(
             task: task, name: name, startFrom: startFrom, hideWorktrees: hideWorktrees && project.showHideWorktrees,
             projectPath: project.id, goal: goal.isEmpty ? nil : goal, when: when,
-            afterTaskIDs: chosenTasks.map(\.id), isGit: project.isGit
+            afterTaskIDs: chosenTasks.map(\.id), isGit: project.isGit, usesWorktree: usesWorktree
         ))
-    }
-}
-
-/// A small choice that reads as a value, not as a form row.
-private struct ChipMenu<Items: View>: View {
-    let label: String
-    let value: String
-    let symbol: String
-    @ViewBuilder let items: Items
-
-    var body: some View {
-        Menu {
-            items
-        } label: {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Color(Theme.mutedText))
-                Text(value).lineLimit(1).truncationMode(.middle)
-            }
-            .font(.system(size: 13))
-            .foregroundStyle(Color(Theme.text))
-            .modifier(ChipFace())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .accessibilityLabel("\(label): \(value)")
-        .help(label)
-    }
-}
-
-private struct ChipFace: ViewModifier {
-    @State private var hovering = false
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .background(Color.white.opacity(hovering ? 0.12 : 0.07))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
-            .contentShape(Rectangle())
-            .onHover { hovering = $0 }
     }
 }

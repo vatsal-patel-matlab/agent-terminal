@@ -121,6 +121,8 @@ extension WorkspaceController: TerminalPaneSessionDelegate {
     }
 
     func terminalSessionWasClicked(_ session: TerminalPaneSession) {
+        // On the Agents page the click stays there.
+        guard !dashboardVisible else { return }
         focusPane(session.paneID)
     }
 

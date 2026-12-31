@@ -35,6 +35,7 @@ extension DashboardController {
     }
 
     func checkHealth(now: Date, looking: Bool? = nil) {
+        workspace.dropFailedStarts()
         let looking = looking ?? NSApplication.shared.isActive
         for pane in health.keys {
             let status = workspace.store.status(of: pane)

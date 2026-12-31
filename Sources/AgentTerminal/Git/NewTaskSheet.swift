@@ -35,6 +35,7 @@ struct NewTaskDraft {
     var when: NewTaskWhen = .now
     var afterTaskIDs: [UUID] = []
     var isGit: Bool = true
+    var usesWorktree = false
 
     func start() -> StartCondition {
         switch when {
@@ -56,6 +57,8 @@ struct NewTaskProject: Equatable, Identifiable {
     var existingFolders: Set<String>
     var existingBranches: Set<String>
     var hasTestCommand: Bool
+    /// An agent already works in the project folder.
+    var hasAgent: Bool
 }
 
 struct NewTaskWaitOption: Equatable, Identifiable {
@@ -78,6 +81,7 @@ final class NewTaskSheet: NSObject {
         lastGoal: String?,
         waitTasks: [NewTaskWaitOption],
         editing: AgentTask? = nil,
+        needsWorktree: Bool = false,
         onChooseFolder: (() -> Void)?,
         onProjectChange: ((String) -> Void)?,
         onStart: @escaping (NewTaskDraft) -> Void,
@@ -99,6 +103,7 @@ final class NewTaskSheet: NSObject {
         model.goalChoice = lastGoal ?? ""
         model.waitTasks = waitTasks
         model.editing = editing
+        model.needsWorktree = needsWorktree
         if let editing { model.goalChoice = editing.goal }
         model.onChooseFolder = onChooseFolder
         model.onProjectChange = onProjectChange
@@ -149,6 +154,8 @@ final class NewTaskFormModel: ObservableObject {
     @Published var waitTasks: [NewTaskWaitOption] = []
     /// The waiting task that this sheet changes.
     var editing: AgentTask?
+    /// Another task waits for the branch of the edited one.
+    var needsWorktree = false
     var onChooseFolder: (() -> Void)?
     var onProjectChange: ((String) -> Void)?
 

@@ -160,3 +160,25 @@ private func uniqueFolder() throws -> URL {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }
+
+@Test func theWorktreeChoiceIsKept() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("worktree-choice-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let path = folder.appendingPathComponent(TaskFile.fileName)
+    let file = TaskFile(path: path, now: Date(timeIntervalSince1970: 0))
+    let plain = AgentTask(text: "One", projectFolder: "/tmp/shop", usesWorktree: false, name: "one")
+    try file.save([plain, AgentTask(text: "Two", projectFolder: "/tmp/shop", name: "two")])
+    #expect(file.load().list.tasks.map(\.worktreePath) == ["/tmp/shop", "/tmp/shop/.claude/worktrees/two"])
+
+    // A file from before the choice.
+    let old = #"{"version":1,"tasks":[{"id":"\#(UUID().uuidString)","text":"x","projectFolder":"/p","name":"n","state":"waiting"}]}"#
+    try Data(old.utf8).write(to: path)
+    #expect(file.load().list.tasks.map(\.usesWorktree) == [true])
+}
+
+@Test func aTaskThatOthersWaitForIsKnown() {
+    let first = AgentTask(text: "One", projectFolder: "/p", name: "one")
+    let second = AgentTask(text: "Two", projectFolder: "/p", name: "two", start: .afterMerged([first.id]))
+    let list = TaskList(tasks: [first, second])
+    #expect(list.isWaitedFor(first.id) && !list.isWaitedFor(second.id))
+}

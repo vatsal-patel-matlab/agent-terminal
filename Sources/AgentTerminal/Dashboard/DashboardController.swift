@@ -15,6 +15,14 @@ final class DashboardController {
     /// What the list shows now, for keeping its order under the pointer.
     private var shown: DashboardModel?
     var selectedID: String?
+    /// The work of the chosen row, so the choice follows it from a stopped agent to its worktree.
+    private var selectedWorktree: String?
+    /// The tab whose Git state was asked for last.
+    private var followedPane: PaneID?
+    let reviewBox = ViewBox()
+    let terminalBox = ViewBox()
+    /// The agent whose terminal is on this page now.
+    private(set) var shownTerminal: PaneID?
     var tasks = TaskList()
     /// Why each waiting task waits, from the last look at its condition.
     var waitReasons: [UUID: String] = [:]
@@ -24,6 +32,14 @@ final class DashboardController {
     var tryPanes: [PaneID: PaneID] = [:]
     private var tick: Timer?
     var allowLock = AllowLock()
+    struct ShownRequest: Equatable {
+        var row: String?
+        var page = DeskPage.conversation
+        var request: UUID?
+    }
+    var lastShown = ShownRequest()
+    /// The user just chose this row or page.
+    var userMoved = false
     private var healthTimer: Timer?
     private var wakeObserver: NSObjectProtocol?
     var onHealthNote: ((PaneID, String) -> Void)?
@@ -36,7 +52,7 @@ final class DashboardController {
         self.taskPath = taskPath
         self.requests = requests
         host.isHidden = true
-        host.show(model: model, actions: makeActions())
+        host.show(model: model, actions: makeActions(), reviewBox: reviewBox, terminalBox: terminalBox)
         let previous = requests.onChange
         requests.onChange = { [weak self] in
             previous?()
@@ -70,7 +86,10 @@ final class DashboardController {
     }
 
     func setVisible(_ visible: Bool) {
-        if visible, host.isHidden { model.timesShown += 1 }
+        if visible, host.isHidden {
+            model.timesShown += 1
+            workspace.readClosedProjects()
+        }
         host.isHidden = !visible
         if visible {
             startTick()
@@ -79,8 +98,9 @@ final class DashboardController {
             tick?.invalidate()
             tick = nil
             model.pointerOverList = false
-            model.isWriting = false
             model.showsTryIt = false
+            followedPane = nil
+            shownTerminal = nil
         }
     }
 
@@ -106,14 +126,16 @@ final class DashboardController {
         }
         paneGoals[pane] = nil
         tryPanes[pane] = nil
-        model.drafts[pane.rawValue.uuidString] = nil
         reload()
     }
 
     func reload() {
         guard workspace.dashboardVisible || !host.isHidden else { return }
+        workspace.dropFailedStarts()
         model.allowLocked = allowLock.isLocked(at: Date())
-        let built = DashboardModel(agents: agents(), tasks: waitingTasks(), grouping: grouping)
+        let built = DashboardModel(
+            agents: agents(), tasks: waitingTasks(), worktrees: worktreesWithoutAgent(), grouping: grouping
+        )
         model.grouping = grouping
         model.empty = built.isEmpty
         model.continueBanner = continueBanner
@@ -138,10 +160,7 @@ final class DashboardController {
         let sections = keepsOrder ? built.sections(inOrderOf: shown?.sections ?? []) : built.sections
         shown = built
         shown?.sections = sections
-        let ids = sections.flatMap(\.rows).map(\.id)
-        if selectedID == nil || !ids.contains(selectedID ?? "") {
-            selectedID = ids.first
-        }
+        chooseRow(in: sections.flatMap(\.rows))
         model.sections = sections.map { section in
             DashboardSection(
                 id: section.id, title: section.title,
@@ -151,20 +170,50 @@ final class DashboardController {
         }
         fillDetail()
         model.objectWillChange.send()
+        if followedPane != workspace.gitPane {
+            followedPane = workspace.gitPane
+            workspace.refreshGit()
+        }
+        showTerminal()
+    }
+
+    /// The running terminal itself moves here. Its tab takes it back when that is shown.
+    private func showTerminal() {
+        guard workspace.dashboardVisible else { return }
+        let session = model.shownPage == .conversation ? selectedPane().flatMap { workspace.sessions[$0] } : nil
+        terminalBox.take(session?.terminalView)
+        guard session?.paneID != shownTerminal else { return }
+        shownTerminal = session?.paneID
+        workspace.noteLookedAt()
+    }
+
+    private func chooseRow(in rows: [DashboardModel.Row]) {
+        let here = rows.filter { $0.worktree != nil && $0.worktree == selectedWorktree }
+        let row = rows.first { $0.id == selectedID }
+            // First what is left of the stopped agent, because others can work in the same folder.
+            ?? here.first { $0.pane == nil } ?? here.first
+            ?? rows.first
+        selectedID = row?.id
+        selectedWorktree = row?.worktree
     }
 
     func selectedPane() -> PaneID? {
         model.selectedRow?.pane.map(PaneID.init(rawValue:))
-            ?? selectedID.flatMap { UUID(uuidString: $0) }.map(PaneID.init(rawValue:))
     }
 
-    func open(_ id: String) {
-        selectedID = id
-        openSelectedTab()
+    /// A tab in a worktree without an agent.
+    func worktreeTab(_ row: DashboardRow) -> PaneID? {
+        guard row.pane == nil else { return nil }
+        return row.worktree.flatMap { workspace.gitMonitor?.panes(in: $0).first }
+    }
+
+    /// The tab through which Git answers for the chosen row.
+    var gitPane: PaneID? {
+        selectedPane() ?? model.selectedRow?.worktree.flatMap { workspace.gitMonitor?.paneNear($0) }
     }
 
     func openSelectedTab() {
-        if let pane = selectedPane(), workspace.sessions[pane] != nil {
+        if let pane = selectedPane() ?? model.selectedRow.flatMap(worktreeTab), workspace.sessions[pane] != nil {
             workspace.openPane(pane)
         }
     }

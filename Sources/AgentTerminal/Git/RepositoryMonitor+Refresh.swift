@@ -12,20 +12,36 @@ extension RepositoryMonitor {
         return (lines[0], lines[1])
     }
 
-    /// The first one listed is the main folder, and its commit is the target of all others.
+    /// In a submodule, Git lists its own data folder first and not the folder with the files.
+    func worktrees(in worktree: String) async -> [WorktreeInfo]? {
+        guard var listed = await runner.worktrees(in: worktree) else { return nil }
+        if let first = listed.first, !listed.contains(where: { $0.path == worktree }), first.path.contains("/.git/") {
+            listed[0].path = worktree
+        }
+        return listed
+    }
+
+    /// The first one listed is the main folder. Work is compared with it, or with the target of its pull request.
     func worktreeSnapshots(_ listed: [WorktreeInfo], known: [String: GitStatus]) async -> [WorktreeSnapshot] {
         var rows: [WorktreeSnapshot] = []
+        guard let main = listed.first else { return rows }
+        let remote = await runner.remoteBranches(in: main.path)
         for info in listed {
+            let way = BranchWay.find(
+                branch: info.branch, isMain: info.isMain, mainBranch: main.branch, remote: remote,
+                chosen: chosenTarget(main.path)
+            )
+            let base = diffBase(way, remote: remote)
             var row = WorktreeSnapshot(
-                info: info, status: .unknown, commitsAhead: nil, conflict: nil, conflictFiles: [], changedFiles: []
+                info: info, way: way, base: base, status: .unknown, commitsAhead: nil, conflict: nil, conflictFiles: [], changedFiles: []
             )
             if !info.isMissing, GitPaths.exists(info.path) {
                 if let status = known[info.path] {
                     row.status = status
                 } else {
-                    row.status = await runner.status(in: info.path)
+                    row.status = await runner.status(in: info.path, everyFile: true)
                 }
-                if let target = listed.first?.head, let commit = info.head {
+                if let target = base?.commit ?? (way.isShared ? info.head : main.head), let commit = info.head {
                     let comparison = await comparison(target: target, commit: commit, in: info.path)
                     row.commitsAhead = comparison.ahead
                     row.conflict = comparison.test.conflict
@@ -36,6 +52,11 @@ extension RepositoryMonitor {
             rows.append(row)
         }
         return rows
+    }
+
+    private func diffBase(_ way: BranchWay, remote: RemoteBranches?) -> DiffBase? {
+        guard !way.isShared, case .pullRequest(let branch) = way.goal, let remote, let commit = remote.commits[branch] else { return nil }
+        return DiffBase(branch: branch, remote: remote.remote, commit: commit)
     }
 
     /// Two agents in one folder.

@@ -34,6 +34,15 @@ final class PracticeRepository {
         return path
     }
 
+    /// A remote in a folder beside it, with `develop` open in the project.
+    func addRemote() async throws {
+        let path = root.appendingPathComponent("remote.git").path
+        try await git("init", "-q", "--bare", path)
+        try await git("checkout", "-q", "-b", "develop")
+        try await git("remote", "add", "origin", path)
+        try await git("push", "-q", "origin", "develop")
+    }
+
     func write(_ file: String, _ text: String, in folder: String? = nil) throws {
         try text.write(toFile: (folder ?? main) + "/" + file, atomically: true, encoding: .utf8)
     }

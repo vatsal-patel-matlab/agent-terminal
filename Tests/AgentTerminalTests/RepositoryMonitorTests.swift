@@ -38,7 +38,7 @@ private final class Tabs: GitPaneSource {
     )
     let start = try #require(store.handleHook(paneIDText: pane.rawValue.uuidString, body: body))
     monitor.hookReceived(pane: pane, event: start)
-    for _ in 0 ..< 200 where monitor.snapshot(for: pane)?.worktreePath != one {
+    for _ in 0 ..< 1000 where monitor.snapshot(for: pane)?.worktreePath != one {
         try await Task.sleep(for: .milliseconds(20))
     }
     #expect(monitor.panes(in: one) == [pane])

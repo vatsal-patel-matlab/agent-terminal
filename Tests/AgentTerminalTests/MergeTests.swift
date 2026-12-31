@@ -61,6 +61,28 @@ private struct MergeCase {
 }
 
 @MainActor
+@Test func theNamedTabsCloseOnlyWhenTheWorktreeGoes() async throws {
+    var closed = 0
+    func cleanup(inUse: Bool = false) -> MergeController.Cleanup {
+        .init(namedFiles: [], inUse: { inUse }, closeTabs: { closed += 1 })
+    }
+    let busy = try await MergeCase()
+    _ = await busy.controller.merge(busy.request, agents: .init(inWorktree: true, inMain: false), cleanup: cleanup())
+    #expect(closed == 0)
+    _ = await busy.controller.merge(busy.request, agents: busy.idle, cleanup: cleanup(inUse: true))
+    #expect(closed == 0)
+
+    let files = try await MergeCase()
+    try files.repo.write(".env", "secret", in: files.tree)
+    _ = await files.controller.merge(files.request, agents: files.idle, cleanup: cleanup())
+    #expect(closed == 0)
+
+    let test = try await MergeCase()
+    let outcome = await test.controller.merge(test.request, agents: test.idle, cleanup: cleanup())
+    #expect(outcome.worktreeRemoved && closed == 1)
+}
+
+@MainActor
 @Test func aMovedBranchIsNotMerged() async throws {
     let test = try await MergeCase()
     try test.repo.write("b.txt", "x\n", in: test.tree)

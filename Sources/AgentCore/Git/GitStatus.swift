@@ -15,6 +15,12 @@ public struct GitStatus: Equatable, Sendable {
     public var changedFiles: [String]
     public var renamedFrom: [String: String]
     public var isClean: Bool
+    /// What is staged and what is not.
+    public var changes = ChangeList()
+    /// The remote branch it follows, such as `origin/main`, and the commits only one side has.
+    public var upstream: String?
+    public var ahead: Int?
+    public var behind: Int?
 
     public init(
         kind: Kind, branch: String?, commit: String?, changedCount: Int, newCount: Int,
@@ -70,6 +76,9 @@ private struct StatusHeaders {
     var sawHead = false
     var initial = false
     var detached = false
+    var upstream: String?
+    var ahead: Int?
+    var behind: Int?
 
     mutating func take(_ record: String) -> Bool {
         if record.hasPrefix("# branch.oid ") {
@@ -96,7 +105,16 @@ private struct StatusHeaders {
             }
             return true
         }
-        // Unknown headers, including upstream and ab, are ignored.
+        if record.hasPrefix("# branch.upstream ") {
+            upstream = String(record.dropFirst("# branch.upstream ".count))
+            return true
+        }
+        if record.hasPrefix("# branch.ab ") {
+            let counts = record.split(separator: " ").compactMap { Int($0) }
+            if counts.count == 2 { (ahead, behind) = (abs(counts[0]), abs(counts[1])) }
+            return true
+        }
+        // Unknown headers are ignored.
         return record.hasPrefix("# ")
     }
 
@@ -110,12 +128,17 @@ private struct StatusHeaders {
             kind = .ready
         }
         let clean = body.changedCount == 0 && body.newCount == 0 && body.conflicted.isEmpty
-        return GitStatus(
+        var status = GitStatus(
             kind: kind, branch: detached ? nil : head, commit: oid,
             changedCount: body.changedCount, newCount: body.newCount,
             conflictedFiles: body.conflicted, changedFiles: body.changedFiles,
             renamedFrom: body.renamedFrom, isClean: clean
         )
+        status.changes = body.changes
+        status.upstream = upstream
+        status.ahead = ahead
+        status.behind = behind
+        return status
     }
 }
 
@@ -125,6 +148,7 @@ private struct StatusBody {
     var conflicted: [String] = []
     var changedFiles: [String] = []
     var renamedFrom: [String: String] = [:]
+    var changes = ChangeList()
 
     /// Returns how many records this entry used, or nil if the entry is broken.
     mutating func take(_ record: String, next: String?) -> Int? {
@@ -140,6 +164,7 @@ private struct StatusBody {
         guard let path = pathAfterFields(record, count: 8) else { return nil }
         changedCount += 1
         appendChanged(path)
+        addChange(record, path: path, oldPath: nil)
         return 1
     }
 
@@ -149,12 +174,14 @@ private struct StatusBody {
         appendChanged(path)
         appendChanged(orig)
         renamedFrom[path] = orig
+        addChange(record, path: path, oldPath: orig)
         return 2
     }
 
     private mutating func takeUnmerged(_ record: String) -> Int? {
         guard let path = pathAfterFields(record, count: 10) else { return nil }
         conflicted.append(path)
+        changes.conflicts.append(ChangedFile(path: path, change: .conflicted))
         appendChanged(path)
         return 1
     }
@@ -164,7 +191,23 @@ private struct StatusBody {
         guard !path.isEmpty else { return nil }
         newCount += 1
         appendChanged(path)
+        // A path that ends with a slash is a folder or another repository inside this one.
+        if !path.hasSuffix("/") { changes.unstaged.append(ChangedFile(path: path, change: .untracked)) }
         return 1
+    }
+
+    /// The second field has two letters: what is staged, and what is only on disk.
+    private mutating func addChange(_ record: String, path: String, oldPath: String?) {
+        let fields = record.split(separator: " ", maxSplits: 8)
+        guard fields.count > 7, let staged = fields[1].first, let onDisk = fields[1].last else { return }
+        if let change = ChangedFile.Change(letter: staged) {
+            changes.staged.append(ChangedFile(
+                path: path, oldPath: change == .renamed ? oldPath : nil, change: change, stagedID: String(fields[7])
+            ))
+        }
+        if let change = ChangedFile.Change(letter: onDisk) {
+            changes.unstaged.append(ChangedFile(path: path, oldPath: change == .renamed ? oldPath : nil, change: change))
+        }
     }
 
     private mutating func appendChanged(_ path: String) {

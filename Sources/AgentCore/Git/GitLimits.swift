@@ -13,6 +13,7 @@ public enum GitLimits {
     public static let promptRetryInterval: TimeInterval = 0.25
     public static let hookRefreshGap: TimeInterval = 1
     public static let foldAfterChangedLines = 2000
+    public static let shownCommits = 50
     public static let minimumGitMajor = 2
     public static let minimumGitMinor = 38
     public static let shortCommitLength = 7

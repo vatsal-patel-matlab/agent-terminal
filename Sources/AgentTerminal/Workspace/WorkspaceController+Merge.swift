@@ -4,8 +4,8 @@ import AppKit
 /// The merge sheet, its tests, and what its buttons do.
 extension WorkspaceController {
     func presentMerge(_ path: String) {
-        guard let window, let main = focusedMainFolder,
-              let row = gitMonitor?.focusedWorktrees.first(where: { $0.info.path == path }), let commit = row.info.head
+        guard let window, let main = mainFolder(of: path),
+              let info = gitMonitor?.worktree(at: path)?.info, let commit = info.head
         else { return }
         Task {
             guard let target = await GitRunner.shared.status(in: main).branch else {
@@ -13,20 +13,21 @@ extension WorkspaceController {
                 return
             }
             let request = MergeRequest(
-                commit: commit, branch: row.info.branch, worktree: path, main: main, targetBranch: target
+                commit: commit, branch: info.branch, worktree: path, main: main, targetBranch: target
             )
             let checks = await mergeChecks(request)
             let files = await GitRunner.shared.ignoredFiles(in: path)
+            let tabs = gitMonitor?.panes(in: path) ?? []
             mergeSheet.present(
-                on: window, title: "Merge \(worktreeName(row.info)) into \(target)", checks: checks,
+                on: window, title: "Merge \(worktreeName(info)) into \(target)", checks: checks,
                 testsCommand: testCommand(for: main) ?? "", filesToDelete: files,
-                alsoContains: alsoContainsLine(for: path),
+                alsoContains: alsoContainsLine(for: path), openTabs: tabs.map(model.title),
                 actions: MergeSheet.Actions(
                     runTests: { [weak self] command in self?.runTests(command, for: request) },
                     stopTests: { [weak self] in self?.testRunner.stop() },
                     offer: { [weak self] offer in self?.accept(offer, for: request) },
                     review: { [weak self] in self?.reviewWorktree(path) },
-                    merge: { [weak self] remove in self?.merge(request, namedFiles: remove ? files : nil) }
+                    merge: { [weak self] remove in self?.merge(request, namedFiles: remove ? files : nil, tabs: tabs) }
                 )
             )
         }
@@ -70,15 +71,24 @@ extension WorkspaceController {
         return status.isClean && status.commit == request.commit
     }
 
-    private func merge(_ request: MergeRequest, namedFiles: [String]?) {
+    private func merge(_ request: MergeRequest, namedFiles: [String]?, tabs: [PaneID]) {
         let cleanup = namedFiles.map { files in
-            MergeController.Cleanup(namedFiles: files) { [weak self] in
-                self?.gitMonitor?.panes(in: request.worktree).isEmpty != true
-            }
+            MergeController.Cleanup(
+                namedFiles: files,
+                inUse: { [weak self] in
+                    guard let self, let gitMonitor else { return true }
+                    return isStartingClaude(in: request.worktree)
+                        || tabs.contains { self.store.status(of: $0).isMidTurn || !self.queue.queue(of: $0).items.isEmpty }
+                        || !Set(gitMonitor.panes(in: request.worktree)).isSubset(of: tabs)
+                },
+                closeTabs: { [weak self] in tabs.filter { self?.sessions[$0] != nil }.forEach { self?.removePane($0) } }
+            )
         }
         Task {
             let outcome = await mergeController.merge(request, agents: workingAgents(request), cleanup: cleanup)
-            gitMonitor?.paneFocused(model.focusedPane)
+            refreshGit()
+            readClosedProjects()
+            if outcome.succeeded { mergedCommits.insert(request.commit) }
             if outcome.succeeded { markMerged(worktree: request.worktree) }
             showGitNotice(outcome.message)
         }
@@ -88,7 +98,7 @@ extension WorkspaceController {
         if let prompt = offer.prompt {
             askClaude(prompt, in: request.worktree)
         } else {
-            openTab(in: request.main)
+            if let open = gitMonitor?.panes(in: request.main).first { openPane(open) } else { openTab(in: request.main) }
         }
     }
 

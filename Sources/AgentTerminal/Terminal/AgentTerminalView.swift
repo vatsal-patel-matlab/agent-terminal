@@ -20,7 +20,7 @@ final class AgentTerminalView: LocalProcessTerminalView {
         lineSpacing = 1.15
         nativeBackgroundColor = Theme.terminal
         nativeForegroundColor = Theme.text
-        caretColor = Theme.accent
+        caretColor = Theme.accentText
         selectedTextBackgroundColor = Theme.selection
         installColors(Theme.ansi.map { hex in
             Color(red8: UInt16(hex >> 16 & 0xFF), green8: UInt16(hex >> 8 & 0xFF), blue8: UInt16(hex & 0xFF))

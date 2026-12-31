@@ -17,6 +17,7 @@ extension WorkspaceController: GitPaneSource {
 
     func attachGitMonitor(_ monitor: RepositoryMonitor) {
         gitMonitor = monitor
+        monitor.chosenTarget = Self.chosenTarget
         monitor.onChange = { [weak self] in
             self?.refreshUI()
             self?.refreshGitPanel()
@@ -24,7 +25,7 @@ extension WorkspaceController: GitPaneSource {
             self?.tryStartWaitingTasks()
         }
         monitor.onRefreshed = { [weak self] in
-            guard let self, gitPanelVisible, gitPanel.page == .review else { return }
+            guard let self, reviewIsShown else { return }
             Task { await self.review.checkForChanges() }
         }
         sessions.keys.forEach(monitor.paneOpened)
@@ -50,27 +51,37 @@ extension WorkspaceController: GitPaneSource {
         gitPanel.onFillWindow = { [weak self] in self?.toggleGitFill() }
         gitPanel.onSelectPage = { [weak self] page in self?.showGitPanel(page: page) }
         gitPanel.onResize = { [weak self] width in self?.resizeGitPanel(to: width) }
-        gitPanel.worktrees.onNewTask = { [weak self] in self?.presentNewTask() }
-        gitPanel.worktrees.onOpen = { [weak self] id in self?.openWorktree(id) }
-        gitPanel.worktrees.onReview = { [weak self] id in self?.reviewWorktree(id) }
-        gitPanel.worktrees.onMerge = { [weak self] id in self?.presentMerge(id) }
-        gitPanel.worktrees.onRemove = { [weak self] id in self?.removeWorktree(id) }
+        gitPanel.worktrees.actions = WorktreeListActions(
+            newTask: { [weak self] in self?.presentNewTask() },
+            showChanges: { [weak self] id in self?.reviewWorktree(id) },
+            goToTab: { [weak self] pane in self?.openPane(pane); self?.focusTerminal() },
+            next: { [weak self] action, id in self?.perform(action, on: id) }
+        )
         review.agentsIn = { [weak self] path in self?.agents(in: path) ?? [] }
         review.statusOf = { [weak self] pane in self?.store.status(of: pane) ?? .noAgent }
+        review.baseOf = { [weak self] path in self?.gitMonitor?.worktree(at: path)?.base }
         review.warningsFor = { [weak self] path in self?.gitMonitor?.sameFileWarnings(for: path) ?? [] }
         review.choosePane = { [weak self] panes in self?.askForPane(panes) }
         review.deliver = { [weak self] text, pane in self?.deliver(text, to: pane) ?? false }
         review.onProblem = { [weak self] text in self?.showGitNotice(text) }
-        review.panel.onEscape = { [weak self] in self?.focusTerminal() }
+        connectSourceControl()
+        review.panel.onEscape = { [weak self] in self?.leaveReview() }
     }
 
     // MARK: Panel
 
-    func toggleGitPanel() {
-        if gitPanelVisible { hideGitPanel() } else { showGitPanel(page: .worktrees) }
+    /// The Agents page shows changes itself, so there the same key opens them there.
+    /// The other page of an open panel is shown, the same one is closed.
+    func toggleGitPanel(page: GitPanelPage = .review) {
+        if dashboardVisible {
+            dashboard?.toggleChanges()
+            return
+        }
+        if gitPanelVisible, gitPanel.page == page { hideGitPanel() } else { showGitPanel(page: page) }
     }
 
     func toggleGitFill() {
+        guard !dashboardVisible else { return }
         let fills = !gitPanelFillsWindow
         gitPanelFillsWindow = fills
         showGitPanel(page: gitPanelVisible ? gitPanel.page : .review)
@@ -81,15 +92,30 @@ extension WorkspaceController: GitPaneSource {
         refreshUI()
     }
 
+    /// Nothing here ever closes the Agents page.
     func showGitPanel(page: GitPanelPage) {
+        if dashboardVisible {
+            dashboard?.show(page: .changes)
+            return
+        }
         gitPanelVisible = true
         gitPanel.show(page: page)
         layoutGitPanel()
+        // The shell may have changed its folder since Git was read.
+        refreshGit()
         refreshGitPanel()
         switch page {
         case .worktrees: gitPanel.worktrees.focus()
-        case .review: review.panel.diff.focus()
+        case .review: review.panel.focusFiles()
         }
+    }
+
+    private var reviewIsShown: Bool {
+        dashboardVisible ? dashboard?.model.shownPage == .changes : gitPanelVisible && gitPanel.page == .review
+    }
+
+    private func leaveReview() {
+        if dashboardVisible { dashboard?.leaveChanges() } else { focusTerminal() }
     }
 
     func hideGitPanel() {
@@ -107,8 +133,9 @@ extension WorkspaceController: GitPaneSource {
     }
 
     func refreshGitPanel() {
-        guard gitPanelVisible, let monitor = gitMonitor else { return }
-        gitPanel.worktrees.update(worktreeRows(from: monitor))
+        guard gitPanelVisible, !dashboardVisible, let monitor = gitMonitor else { return }
+        gitPanel.worktrees.update(monitor.focusedWorktrees.map(worktreeRow))
+        gitPanel.worktreeCount = monitor.focusedWorktrees.count
         guard gitPanel.page == .review else { return }
         followFocusedPane(monitor)
         review.refreshHeader()
@@ -141,11 +168,12 @@ extension WorkspaceController: GitPaneSource {
         gitPanel.isHidden = !gitPanelVisible || dashboardVisible
         // The terminal keeps its size under a full panel, so its text is not wrapped again.
         paneLayout.isHidden = gitPanelFillsWindow || dashboardVisible
-        paneLayoutTrailing?.constant = gitPanelVisible ? -gitPanelWidth : 0
+        paneLayoutTrailing?.constant = gitPanelVisible ? -(gitPanelWidth + Theme.paneGap) : 0
         gitPanelWidthConstraint?.constant = gitPanelWidth
         gitPanelWidthConstraint?.isActive = !gitPanelFillsWindow
         gitPanelFillConstraint?.isActive = gitPanelFillsWindow
         gitPanel.setFillsWindow(gitPanelFillsWindow)
+        if !gitPanel.isHidden { gitPanel.takeReview() }
     }
 
     private func resizeGitPanel(to width: CGFloat) {
@@ -155,54 +183,7 @@ extension WorkspaceController: GitPaneSource {
         layoutGitPanel()
     }
 
-    // MARK: Worktrees
-
-    private func worktreeRows(from monitor: RepositoryMonitor) -> [WorktreeRowModel] {
-        monitor.focusedWorktrees.map { row in
-            let pane = monitor.panes(in: row.info.path).first
-            let unknown = row.status.kind == .unknown
-            let state = WorktreeStateRule.state(
-                gitError: unknown, folderMissing: row.info.isMissing, agent: pane.map(store.status) ?? .noAgent,
-                conflict: row.conflict, dirty: unknown ? nil : !row.status.isClean, commitsAhead: row.commitsAhead
-            )
-            let removal = RemovalRule.check(
-                inUse: pane != nil, dirty: unknown ? nil : !row.status.isClean, locked: row.info.isLocked,
-                ignoredFiles: [], unmergedCommits: row.commitsAhead != 0
-            )
-            return WorktreeRowModel(
-                id: row.info.path, title: worktreeName(row.info), branch: row.info.branch, isMain: row.info.isMain,
-                state: state, tabTitle: pane.map(model.title), commitsAhead: row.commitsAhead ?? 0,
-                changedCount: row.status.changedCount + row.status.newCount, conflictFiles: row.conflictFiles,
-                // The sheet says what is missing and offers to ask Claude for it.
-                canMerge: GitRunner.shared.supportsMerge && [.ready, .conflict, .notCommitted].contains(state),
-                canRemove: removal.allowed, removeReason: removal.reason,
-                alsoChangedIn: monitor.sameFileWarnings(for: row.info.path).first?.text
-            )
-        }
-    }
-
-    func worktreeName(_ info: WorktreeInfo) -> String {
-        info.branch.map { GitBarText.displayBranch($0) } ?? (info.path as NSString).lastPathComponent
-    }
-
-    private func openWorktree(_ path: String) {
-        if let pane = gitMonitor?.panes(in: path).first {
-            openPane(pane)
-            focusTerminal()
-            return
-        }
-        // Claude looks for the folder name in this one place. The branch can have any name.
-        let name = (path as NSString).lastPathComponent
-        if let main = focusedMainFolder, WorktreeName.isAllowed(name), path == "\(main)/\(GitLimits.worktreeFolder)/\(name)" {
-            openTab(in: main, title: name, command: "claude --worktree \(name)")
-        } else {
-            openTab(in: path)
-        }
-    }
-
-    var focusedMainFolder: String? {
-        gitMonitor?.snapshot(for: model.focusedPane)?.mainPath
-    }
+    // MARK: Tabs
 
     /// The one way to a new tab in a chosen folder. The command is typed when the shell is ready.
     @discardableResult
@@ -212,6 +193,8 @@ extension WorkspaceController: GitPaneSource {
         model.addTab(pane, focused: focused)
         if let title { model.rename(pane, to: title) }
         if focused {
+            // A new tab behind the Agents page would look like nothing happened.
+            dashboardVisible = false
             refreshAfterUserFocus()
             focusTerminal()
         } else {
@@ -223,7 +206,9 @@ extension WorkspaceController: GitPaneSource {
         starter.start(
             command: command, session: session,
             paneOpen: { [weak self] in self?.sessions[pane] != nil },
+            onTyped: { [weak self] in self?.startingAgents[pane]?.typedAt = Date() },
             onNotReady: { [weak self] in
+                self?.startingAgents[pane] = nil
                 self?.pendingTasks[pane] = nil
                 self?.showGitNotice(StartCommand.notReadyMessage)
             }
@@ -231,29 +216,9 @@ extension WorkspaceController: GitPaneSource {
         return pane
     }
 
-    private func removeWorktree(_ path: String) {
-        guard let main = focusedMainFolder else { return }
-        Task {
-            let remover = WorktreeRemover(runner: .shared)
-            let isUsed = { [weak self] in self?.gitMonitor?.panes(in: path).isEmpty == false }
-            let check = await remover.check(path, main: main, inUse: isUsed())
-            guard check.allowed else {
-                showGitNotice(check.reason ?? "This worktree cannot be removed.")
-                return
-            }
-            let name = (path as NSString).lastPathComponent
-            guard await askGit("Remove the worktree \"\(name)\"?", detail: check.reason, button: "Remove"), !isUsed()
-            else { return }
-            if let problem = await remover.remove(path, main: main, keepsBranch: check.keepsBranch) {
-                showGitNotice(problem)
-            }
-            gitMonitor?.paneFocused(model.focusedPane)
-        }
-    }
-
     // MARK: Messages
 
-    private func agents(in path: String) -> [PaneID] {
+    func agents(in path: String) -> [PaneID] {
         guard let monitor = gitMonitor else { return [] }
         return monitor.panes(in: path).filter(monitor.isAgentRunning)
     }

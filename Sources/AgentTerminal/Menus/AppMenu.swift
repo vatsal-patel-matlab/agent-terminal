@@ -37,9 +37,11 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
     @objc func addToQueue(_ sender: Any?) { workspace.openQueueComposer() }
     @objc func newAgentTask(_ sender: Any?) { workspace.presentNewTask() }
     @objc func showAgents(_ sender: Any?) { workspace.toggleDashboard() }
+    @objc func nextStep(_ sender: Any?) { workspace.takeNextStep() }
     @objc func stopAllAgents(_ sender: Any?) { workspace.stopAllAgents() }
     @objc func handOffAgent(_ sender: Any?) { workspace.presentHandoff() }
     @objc func toggleGitPanel(_ sender: Any?) { workspace.toggleGitPanel() }
+    @objc func toggleWorktrees(_ sender: Any?) { workspace.toggleGitPanel(page: .worktrees) }
     @objc func fillGitPanel(_ sender: Any?) { workspace.toggleGitFill() }
     @objc func toggleGitBar(_ sender: Any?) { workspace.toggleGitBar() }
     @objc func showNotificationSettings(_ sender: Any?) { Task { await AlertPermission.presentFromMenu() } }
@@ -96,6 +98,10 @@ enum AppMenu {
         let item = NSMenuItem()
         let menu = NSMenu(title: "Edit")
         item.submenu = menu
+        menu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        menu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         menu.addItem(withTitle: "Select All", action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
@@ -118,14 +124,16 @@ enum AppMenu {
         let menu = NSMenu(title: "View")
         item.submenu = menu
         menu.addItem(targetItem(menuTarget, title: "Agents", action: #selector(AppMenuTarget.showAgents(_:)), key: "0"))
+        menu.addItem(targetItem(menuTarget, title: "Next Step of Agent's Branch", action: #selector(AppMenuTarget.nextStep(_:)), key: "M", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Stop All Agents…", action: #selector(AppMenuTarget.stopAllAgents(_:)), key: "", modifiers: []))
         menu.addItem(targetItem(menuTarget, title: "Hand Off…", action: #selector(AppMenuTarget.handOffAgent(_:)), key: "", modifiers: []))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Next Waiting Agent", action: #selector(AppMenuTarget.nextWaitingAgent(_:)), key: "A", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Inbox", action: #selector(AppMenuTarget.showInbox(_:)), key: "I", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Add to Prompt Queue", action: #selector(AppMenuTarget.addToQueue(_:)), key: "\r", modifiers: [.command, .shift]))
-        menu.addItem(targetItem(menuTarget, title: "Git Panel", action: #selector(AppMenuTarget.toggleGitPanel(_:)), key: "R", modifiers: [.command, .shift]))
-        menu.addItem(targetItem(menuTarget, title: "Fill Git Panel", action: #selector(AppMenuTarget.fillGitPanel(_:)), key: "\r", modifiers: [.command, .option]))
+        menu.addItem(targetItem(menuTarget, title: "Changes", action: #selector(AppMenuTarget.toggleGitPanel(_:)), key: "R", modifiers: [.command, .shift]))
+        menu.addItem(targetItem(menuTarget, title: "Worktrees", action: #selector(AppMenuTarget.toggleWorktrees(_:)), key: "r", modifiers: [.command, .option]))
+        menu.addItem(targetItem(menuTarget, title: "Widen Changes and Worktrees", action: #selector(AppMenuTarget.fillGitPanel(_:)), key: "\r", modifiers: [.command, .option]))
         menu.addItem(targetItem(menuTarget, title: "Show Git Bar", action: #selector(AppMenuTarget.toggleGitBar(_:)), key: ""))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Move Tab Left", action: #selector(AppMenuTarget.moveTabLeft(_:)), key: ""))

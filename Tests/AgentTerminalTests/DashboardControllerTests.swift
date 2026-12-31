@@ -116,7 +116,7 @@ private final class Practice {
 }
 
 @MainActor
-@Test func noPaneIsOnScreenWhileOpen() {
+@Test func noTabIsOnScreenWhileOpen() {
     let practice = Practice()
     let pane = practice.workspace.model.focusedPane
     practice.workspace.dashboardVisible = false
@@ -153,47 +153,24 @@ private final class Practice {
 }
 
 @MainActor
-@Test func theAgentPageShowsTheConversation() throws {
-    let practice = Practice()
-    let pane = PaneID()
-    practice.store.add(pane: pane)
-    try practice.send("UserPromptSubmit", to: pane, ["prompt": "Build the backend"])
-    try practice.send("PostToolUse", to: pane, ["tool_name": "Bash", "tool_use_id": "1", "tool_input": ["command": "npm test"]])
-    try practice.send("Stop", to: pane, ["last_assistant_message": "It runs on port 3000."])
-    let detail = try #require(practice.dashboard.model.detail)
-    #expect(detail.turns.map(\.prompt) == ["Build the backend"])
-    #expect(detail.turns.map(\.reply) == ["It runs on port 3000."])
-    #expect(detail.turns[0].bars == [.run])
-    #expect(detail.delivery == .now)
-}
-
-@MainActor
-@Test func aMessageToABusyAgentWaitsInItsQueue() throws {
+@Test func theAgentPageBorrowsTheRunningTerminal() throws {
     let practice = Practice()
     let pane = try practice.addAgent()
-    let id = pane.rawValue.uuidString
-    practice.dashboard.model.drafts[id] = "Now add a login"
-    practice.dashboard.sendMessage()
-    #expect(practice.workspace.queue.queue(of: pane).items.map(\.text) == ["Now add a login"])
-    #expect(practice.dashboard.model.detail?.queue.map(\.text) == ["Now add a login"])
-    #expect(practice.dashboard.model.drafts[id] == nil)
+    let session = TerminalPaneSession(paneID: pane, startDirectory: "/tmp", socketPath: nil)
+    practice.workspace.sessions[pane] = session
+    practice.dashboard.reload()
+    #expect(session.terminalView.superview === practice.dashboard.terminalBox)
+    #expect(practice.workspace.isInFront(pane))
 
-    // A refused message stays in the field, with the reason.
-    practice.dashboard.model.drafts[id] = "/clear"
-    practice.dashboard.sendMessage()
-    #expect(practice.dashboard.model.drafts[id] == "/clear")
-    #expect(practice.dashboard.model.messageProblem == QueueText.message(for: .slash))
-}
+    // A click in it stays on the page.
+    practice.workspace.terminalSessionWasClicked(session)
+    #expect(practice.workspace.dashboardVisible)
 
-@MainActor
-@Test func noMessageAfterAnError() throws {
-    let practice = Practice()
-    let pane = try practice.addAgent()
-    try practice.send("StopFailure", to: pane, ["error": "rate_limit"])
-    practice.dashboard.model.drafts[pane.rawValue.uuidString] = "go on"
-    practice.dashboard.sendMessage()
-    #expect(practice.workspace.queue.queue(of: pane).items.isEmpty)
-    #expect(practice.dashboard.model.detail?.delivery == .openTheTab)
+    // Its tab takes it back.
+    practice.workspace.model.addTab(pane)
+    practice.workspace.dashboardVisible = false
+    practice.workspace.refreshUI()
+    #expect(session.terminalView.superview === practice.workspace.paneLayout.chrome(of: pane)?.contentView)
 }
 
 @MainActor

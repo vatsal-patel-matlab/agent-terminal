@@ -46,7 +46,7 @@ scripts/
 
 - Decisions ("which status?", "may this prompt send?") go in `AgentCore`.
 - Anything that shows UI or talks to macOS goes in `AgentTerminal`.
-- Group files by feature: `Terminal/`, `Agents/`, `Alerts/`, `Inbox/`, `Queue/`, `Settings/`, `Layouts/`.
+- Group files by feature: `Terminal/`, `Agents/`, `Alerts/`, `Inbox/`, `Queue/`, `SourceControl/`, `Settings/`, `Layouts/`.
 
 ## No duplicated code
 

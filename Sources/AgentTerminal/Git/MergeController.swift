@@ -27,7 +27,10 @@ final class MergeController {
     struct Cleanup {
         /// The ignored files that the sheet named. Others are not deleted.
         var namedFiles: [String]
+        /// By something that the sheet did not name.
         var inUse: () -> Bool
+        /// Closes the tabs that the sheet named. Runs only after the merge, when nothing else keeps the worktree.
+        var closeTabs: () -> Void = {}
     }
 
     private let runner: GitRunner
@@ -48,13 +51,15 @@ final class MergeController {
             test = await runner.mergeTest(target: target, commit: request.commit, in: request.main)
             newer = await runner.commitCount(from: request.commit, to: target, in: request.main) ?? 0
         }
+        let remote = await runner.remoteBranches(in: request.main)
         return MergeInput(
             agentWorkingInWorktree: agents.inWorktree, agentWorkingInMain: agents.inMain,
             worktreeClean: worktree.kind == .unknown ? nil : worktree.isClean,
             conflict: test.conflict, conflictFiles: test.files, mainHasBranch: main.branch != nil || main.kind == .unknown,
             mainClean: main.hasChangedFiles.map { !$0 }, mergeInProgress: main.kind == .mergeInProgress,
             testsPassedForThisCommit: testsPassed, mainHasNewerCommits: newer,
-            shownCommit: request.commit, worktreeCommit: worktree.commit, targetBranch: request.targetBranch
+            shownCommit: request.commit, worktreeCommit: worktree.commit, targetBranch: request.targetBranch,
+            targetIsShared: remote?.isShared(request.targetBranch) == true
         )
     }
 
@@ -80,7 +85,7 @@ final class MergeController {
         }
         var outcome = MergeOutcome(
             succeeded: true,
-            message: "Merged. \(request.targetBranch) was at \(before.prefix(GitLimits.shortCommitLength)) before."
+            message: "Merged into \(request.targetBranch). To undo, go back to \(before.prefix(GitLimits.shortCommitLength))."
         )
         if let cleanup { await clean(request, cleanup, outcome: &outcome) }
         Log.git.info("merge finished removed=\(outcome.worktreeRemoved, privacy: .public)")
@@ -97,6 +102,7 @@ final class MergeController {
             outcome.message += " The worktree stays, because it has new files that are not in Git."
             return
         }
+        cleanup.closeTabs()
         let problem = await remover.remove(request.worktree, main: request.main, keepsBranch: check.keepsBranch)
         outcome.worktreeRemoved = !GitPaths.exists(request.worktree)
         if let problem { outcome.message += " " + problem }
