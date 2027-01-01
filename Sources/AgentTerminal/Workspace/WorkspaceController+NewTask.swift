@@ -151,6 +151,7 @@ extension WorkspaceController {
     func claudeStarted(in pane: PaneID) {
         pendingTasks[pane]?.claudeStarted = true
         startingAgents[pane] = nil
+        resumeOffers[pane] = nil
     }
 
     /// Claude reports its start a moment before it can take a prompt, so this looks again until it can.

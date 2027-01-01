@@ -38,6 +38,11 @@ public struct ClaudeAccount: Equatable, Sendable, Identifiable {
         )
     }
 
+    /// `--resume` finds a conversation by its id from every folder. Claude writes its ids in small letters.
+    public func resumeCommand(_ session: SavedSession) -> String {
+        "\(command) --resume \(session.id.uuidString.lowercased())"
+    }
+
     /// The folder exactly as given: Claude keeps one login for each way of writing it.
     static func start(in folder: String) -> String {
         "\(folderVariable)=\(ShellWord.quoted(folder)) \(program)"

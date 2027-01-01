@@ -21,6 +21,7 @@ extension WorkspaceController {
         dashboard?.paneClosed(pane)
         store.remove(pane: pane)
         startingAgents[pane] = nil
+        resumeOffers[pane] = nil
         gitMonitor?.paneClosed(pane)
         startCommands[pane]?.stop()
         startCommands[pane] = nil
@@ -93,6 +94,8 @@ extension WorkspaceController {
 
     func terminateAll() {
         noteQuitting()
+        // Before the tabs go, or nothing would be left to open again.
+        tabMemory?.finish()
         testRunner.stop()
         Array(sessions.keys).forEach(endSession)
     }

@@ -67,7 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         let textSize = TextSizeSettings(defaults: .standard)
         workspace.attachTextSize(textSize)
-        let settingsWindow = SettingsWindow(browser: browserSettings, textSize: textSize)
+        let tabSettings = TabSettings(defaults: .standard)
+        workspace.tabMemory = TabMemory(url: PrivateFile.inSupportFolder(SavedWorkspace.fileName), settings: tabSettings)
+        workspace.layouts = LayoutLibrary(url: PrivateFile.inSupportFolder(LayoutFile.fileName))
+        let settingsWindow = SettingsWindow(browser: browserSettings, textSize: textSize, tabs: tabSettings)
         self.settingsWindow = settingsWindow
         workspace.showSettings = { settingsWindow.show() }
         self.workspace = workspace

@@ -65,7 +65,7 @@ public struct UsageReport: Equatable, Sendable {
             limits: AccountLimits(
                 fiveHour: limit(limits?["five_hour"], now: now), sevenDay: limit(limits?["seven_day"], now: now)
             ),
-            accountFolder: accountFolder(transcript: object["transcript_path"] as? String)
+            accountFolder: (object["transcript_path"] as? String).flatMap(HookEvent.claudeFolder)
         )
     }
 
@@ -87,12 +87,5 @@ public struct UsageReport: Equatable, Sendable {
     private static func number(_ value: Any?) -> Double? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
         return number.doubleValue
-    }
-
-    /// Conversations are in `ACCOUNT/projects/PROJECT/SESSION.jsonl`.
-    private static func accountFolder(transcript: String?) -> String? {
-        guard let transcript, transcript.hasPrefix("/") else { return nil }
-        let projects = URL(fileURLWithPath: transcript).deletingLastPathComponent().deletingLastPathComponent()
-        return projects.lastPathComponent == "projects" ? projects.deletingLastPathComponent().path : nil
     }
 }

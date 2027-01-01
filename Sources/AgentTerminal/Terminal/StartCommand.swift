@@ -2,7 +2,7 @@ import AgentCore
 import AppKit
 import Foundation
 
-/// Waits until the shell is ready, then types one start command. Step 7 reuses this.
+/// Waits until the shell is ready, then types one start command.
 @MainActor
 final class StartCommand {
     static let notReadyMessage = "The shell was not ready. The start command was not run."

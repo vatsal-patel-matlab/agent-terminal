@@ -1,9 +1,10 @@
 import AppKit
 
-/// Stacks the Git bar above the queue views. It only lays out children.
+/// Stacks the resume bar and the Git bar above the queue views. It only lays out children.
 @MainActor
 final class PaneFooterView: NSView {
     let gitBar = GitBarView()
+    let resumeBar = ResumeBarView()
     private weak var queueBar: NSView?
     private weak var queueList: NSView?
     private weak var composer: NSView?
@@ -11,7 +12,9 @@ final class PaneFooterView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         addSubview(gitBar)
+        addSubview(resumeBar)
         gitBar.isHidden = true
+        resumeBar.isHidden = true
     }
 
     @available(*, unavailable)
@@ -28,6 +31,7 @@ final class PaneFooterView: NSView {
     var preferredHeight: CGFloat {
         var height: CGFloat = 0
         if !gitBar.isHidden { height += GitBarView.height }
+        if !resumeBar.isHidden { height += ResumeBarView.height }
         if let queueBar, !queueBar.isHidden { height += queueBar.frame.height }
         if let queueList, !queueList.isHidden { height += queueList.frame.height }
         if let composer, !composer.isHidden { height += composer.frame.height }
@@ -54,5 +58,8 @@ final class PaneFooterView: NSView {
         }
         let gitHeight = gitBar.isHidden ? 0 : GitBarView.height
         gitBar.frame = NSRect(x: 0, y: y, width: bounds.width, height: gitHeight)
+        resumeBar.frame = NSRect(
+            x: 0, y: y + gitHeight, width: bounds.width, height: resumeBar.isHidden ? 0 : ResumeBarView.height
+        )
     }
 }

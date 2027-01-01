@@ -7,7 +7,7 @@ extension WorkspaceController {
         guard let pane = PaneID(uuidString: paneIDText), sessions[pane] != nil,
               let report = UsageReport.parse(body, now: Date())
         else { return Log.hooks.debug("status ignored reason=closed pane or bad report") }
-        guard report.sessionID == store.session(of: pane) else {
+        guard report.sessionID == store.sessionID(of: pane) else {
             return Log.hooks.debug("status ignored pane=\(pane, privacy: .public) reason=other session")
         }
         let account = report.accountFolder.map { ClaudeAccount.inFolder($0, home: homeDirectory).id }
@@ -17,7 +17,7 @@ extension WorkspaceController {
     }
 
     func context(of pane: PaneID) -> ContextUsage? {
-        usage.context(of: pane, session: store.session(of: pane))
+        usage.context(of: pane, session: store.sessionID(of: pane))
     }
 
     /// For the Agents page, in the order of the accounts.

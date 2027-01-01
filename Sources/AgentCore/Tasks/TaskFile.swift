@@ -34,8 +34,6 @@ public enum TaskFileError: Error, Equatable {
 public struct TaskFile {
     public static let currentVersion = 1
     public static let fileName = "tasks.json"
-    public static let fileMode = 0o600
-    public static let folderMode = 0o700
     public static let mergedKeepDays = 7
     public static let restartStopReason = "Stopped when the app closed"
 
@@ -51,8 +49,7 @@ public struct TaskFile {
     }
 
     public static func defaultPath() -> URL {
-        let folder = fileManagerSupport().appendingPathComponent("AgentTerminal", isDirectory: true)
-        return folder.appendingPathComponent(fileName)
+        PrivateFile.inSupportFolder(fileName)
     }
 
     public func load() -> TaskFileLoad {
@@ -112,20 +109,13 @@ public struct TaskFile {
     }
 
     public func save(_ tasks: [AgentTask]) throws {
-        let folder = path.deletingLastPathComponent()
         do {
-            if !fileManager.fileExists(atPath: folder.path) {
-                try fileManager.createDirectory(
-                    at: folder, withIntermediateDirectories: true,
-                    attributes: [.posixPermissions: Self.folderMode]
-                )
-            }
             let payload: [String: Any] = [
                 "version": Self.currentVersion,
                 "tasks": tasks.map(encodeTask),
             ]
             let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
-            try writeCompletelyThenSwap(data)
+            try PrivateFile(url: path).write(data)
         } catch {
             Log.app.error("tasks file write failed")
             throw TaskFileError.writeFailed
@@ -151,22 +141,6 @@ public struct TaskFile {
             Log.app.error("tasks file could not be kept aside")
             return nil
         }
-    }
-
-    private func writeCompletelyThenSwap(_ data: Data) throws {
-        let folder = path.deletingLastPathComponent()
-        let temp = folder.appendingPathComponent("\(Self.fileName).writing")
-        if fileManager.fileExists(atPath: temp.path) {
-            try fileManager.removeItem(at: temp)
-        }
-        try data.write(to: temp, options: [])
-        try fileManager.setAttributes([.posixPermissions: Self.fileMode], ofItemAtPath: temp.path)
-        if fileManager.fileExists(atPath: path.path) {
-            _ = try fileManager.replaceItemAt(path, withItemAt: temp)
-        } else {
-            try fileManager.moveItem(at: temp, to: path)
-        }
-        try fileManager.setAttributes([.posixPermissions: Self.fileMode], ofItemAtPath: path.path)
     }
 
     private func encodeTask(_ task: AgentTask) -> [String: Any] {
@@ -247,10 +221,6 @@ public struct TaskFile {
         formatter.dateFormat = "yyyy-MM-dd-HHmmss"
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         return formatter.string(from: date)
-    }
-
-    private static func fileManagerSupport() -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     }
 }
 

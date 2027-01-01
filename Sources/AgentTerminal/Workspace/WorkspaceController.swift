@@ -41,6 +41,12 @@ final class WorkspaceController: NSObject {
     var mergedCommits: Set<String> = []
     /// Tabs in which Claude was started and has not reported yet.
     var startingAgents: [PaneID: StartingAgent] = [:]
+    /// Conversations that were open when the app closed. Claude starts only when the user asks for it.
+    var resumeOffers: [PaneID: SavedSession] = [:]
+    /// Nil in tests, so they never touch the user's files.
+    var tabMemory: TabMemory?
+    var layouts: LayoutLibrary?
+    let saveLayoutSheet = SaveLayoutSheet()
     let newTaskSheet = NewTaskSheet()
     let mergeSheet = MergeSheet()
     let planSheet = BranchPlanSheet()
@@ -128,13 +134,15 @@ final class WorkspaceController: NSObject {
         connectBrowser()
     }
 
-    /// Opens the first tab, or one tab for each folder that the app was started with.
+    /// Opens the tabs of the last time, or else a first tab. Each folder that the app was started with gets a tab too.
     func bootstrapIfNeeded(folders: [String] = []) {
         guard !didBootstrap else { return }
         didBootstrap = true
-        startSession(model.focusedPane, directory: folders.first ?? homeDirectory)
+        let restored = restoreTabs()
+        if !restored { startSession(model.focusedPane, directory: folders.first ?? homeDirectory) }
         refreshAfterUserFocus()
-        folders.dropFirst().forEach { newTab(in: $0) }
+        folders.dropFirst(restored ? 0 : 1).forEach { newTab(in: $0) }
+        tabMemory?.start { [weak self] in self?.savedWorkspace() }
     }
 
     /// The Agents page lists these itself, so its tab bar leaves them out.

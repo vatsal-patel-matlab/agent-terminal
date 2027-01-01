@@ -202,7 +202,14 @@ extension WorkspaceController: GitPaneSource {
         } else {
             refreshUI()
         }
-        guard let command, let session = sessions[pane] else { return pane }
+        if let command { typeStartCommand(command, in: pane) }
+        return pane
+    }
+
+    /// The one way to run a command that the user chose in a tab. It is typed when the shell is ready.
+    func typeStartCommand(_ command: String, in pane: PaneID) {
+        guard let session = sessions[pane] else { return }
+        startCommands[pane]?.stop()
         let starter = StartCommand()
         startCommands[pane] = starter
         starter.start(
@@ -215,7 +222,6 @@ extension WorkspaceController: GitPaneSource {
                 self?.showGitNotice(StartCommand.notReadyMessage)
             }
         )
-        return pane
     }
 
     // MARK: Messages

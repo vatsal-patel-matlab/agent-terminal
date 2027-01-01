@@ -73,6 +73,12 @@ final class TerminalPaneSession: NSObject, @preconcurrency LocalProcessTerminalV
         ProcessInspection.hasRunningCommand(shellPID: terminalView.process.shellPid)
     }
 
+    /// The shell itself would get what is typed now, and not a program that it started.
+    var isShellInFront: Bool {
+        let process = terminalView.process
+        return process?.running == true && tcgetpgrp(process?.childfd ?? -1) == process?.shellPid
+    }
+
     func terminateShell() {
         guard terminalView.process.running else { return }
         let pid = terminalView.process.shellPid
