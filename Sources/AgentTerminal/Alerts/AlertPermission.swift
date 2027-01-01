@@ -42,7 +42,7 @@ enum AlertPermission {
         alert.addButton(withTitle: "Continue")
         alert.addButton(withTitle: "Not Now")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         Log.alerts.info("notification permission granted=\(granted)")
         if !granted {
             explainOff()

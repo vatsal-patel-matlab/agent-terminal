@@ -4,9 +4,11 @@ import Foundation
 /// Opens the tabs of the last time, and offers to go on with their Claude conversations.
 extension WorkspaceController {
     func savedWorkspace() -> SavedWorkspace {
-        SavedWorkspace(model) { pane in
-            SavedPane(folder: folder(of: pane), title: model.title(of: pane), session: savedSession(of: pane))
-        }
+        SavedWorkspace(model, pane: savedPane)
+    }
+
+    func savedPane(of pane: PaneID) -> SavedPane {
+        SavedPane(folder: folder(of: pane), title: model.title(of: pane), session: savedSession(of: pane))
     }
 
     /// An offer that was not used yet is kept for the next time.
@@ -21,7 +23,11 @@ extension WorkspaceController {
         guard let (model, panes) = tabMemory?.lastTabs()?.opened() else { return false }
         self.model = model
         for pane in panes { resumeOffers[pane.id] = pane.saved.session }
-        _ = startSessions(panes)
+        let moved = startSessions(panes)
+        if tabMemory?.resumesClaude == true {
+            moved.filter(offersResume).forEach { logNotResumed($0, reason: "folder missing") }
+            resumeByItself(panes.map(\.id).filter { !moved.contains($0) })
+        }
         Log.layouts.info("tabs restored count=\(panes.count, privacy: .public)")
         return true
     }
@@ -62,26 +68,33 @@ extension WorkspaceController {
         refreshUI()
     }
 
-    /// Only for a click or a key of the user. The offer stays until Claude has reported, in case it does not start.
+    /// For a click or a key of the user. Without `byUser` it is the setting to resume by itself: then it
+    /// shows no message and does not change what is on the screen. The offer stays until Claude has reported, in case it does not start.
     @discardableResult
-    func resumeClaude(in pane: PaneID) -> Bool {
+    func resumeClaude(in pane: PaneID, byUser: Bool = true) -> Bool {
         guard offersResume(pane), let offer = resumeOffers[pane], let session = sessions[pane] else { return false }
         guard session.isShellInFront, !store.hasUnsentText(in: pane) else {
-            showGitNotice("Something is running or typed in this tab. Finish it with Return, then resume Claude.")
-            return false
+            let text = "Something is running or typed in this tab. Finish it with Return, then resume Claude."
+            return refuseResume(pane, byUser ? text : nil, reason: "shell busy")
         }
         let task = offer.taskID.flatMap { dashboard?.tasks.task($0) }
         if let task, task.usesWorktree, !mayStartClaude(in: task.worktreePath) {
-            showGitNotice("Claude is already open in the worktree \"\(task.name)\".")
-            return false
+            let text = "Claude is already open in the worktree \"\(task.name)\"."
+            return refuseResume(pane, byUser ? text : nil, reason: "worktree in use")
         }
         let account = offer.usableClaudeFolder.map(accounts.account) ?? accounts.chosen
         startingAgents[pane] = StartingAgent(worktree: task?.worktreePath ?? folder(of: pane))
-        typeStartCommand(account.resumeCommand(offer), in: pane)
+        typeStartCommand(account.resumeCommand(offer), in: pane, byUser: byUser)
         if let task { linkTask(task, to: pane) }
-        showStarting(pane, byUser: true)
+        showStarting(pane, byUser: byUser)
         showOfferAgainIfNotStarted()
         return true
+    }
+
+    /// Without a message the reason is only in the log, and the bar stays.
+    private func refuseResume(_ pane: PaneID, _ message: String?, reason: String) -> Bool {
+        if let message { showGitNotice(message) } else { logNotResumed(pane, reason: reason) }
+        return false
     }
 
     /// A conversation that Claude no longer has ends without a report.

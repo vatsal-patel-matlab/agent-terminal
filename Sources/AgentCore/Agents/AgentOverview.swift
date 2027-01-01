@@ -32,15 +32,20 @@ public struct AgentOverview: Equatable, Sendable {
         rows = waiting + unread + working + quiet
     }
 
+    /// How many agents need the user. The menu bar and the Dock both show it.
+    public var waitingCount: Int { waiting.count }
+    public var workingCount: Int { count(.working, in: rows) }
+
+    private func count(_ status: AgentStatus, in list: [AgentSummary]) -> Int {
+        list.filter { $0.status == status }.count
+    }
+
     /// Only counters above zero.
     public var counters: [Counter] {
-        func count(_ status: AgentStatus, in list: [AgentSummary]) -> Int {
-            list.filter { $0.status == status }.count
-        }
-        let failed = count(.failed, in: unread), done = count(.done, in: unread), working = count(.working, in: rows)
+        let failed = count(.failed, in: unread), done = count(.done, in: unread), working = workingCount
         return [
-            Counter(status: .waitingPermission, count: waiting.count,
-                    spokenText: waiting.count == 1 ? "1 needs you" : "\(waiting.count) need you"),
+            Counter(status: .waitingPermission, count: waitingCount,
+                    spokenText: waitingCount == 1 ? "1 needs you" : "\(waitingCount) need you"),
             Counter(status: .failed, count: failed, spokenText: "\(failed) failed"),
             Counter(status: .done, count: done, spokenText: "\(done) done"),
             Counter(status: .working, count: working, spokenText: "\(working) working"),

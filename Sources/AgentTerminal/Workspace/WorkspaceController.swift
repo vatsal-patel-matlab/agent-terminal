@@ -41,8 +41,12 @@ final class WorkspaceController: NSObject {
     var mergedCommits: Set<String> = []
     /// Tabs in which Claude was started and has not reported yet.
     var startingAgents: [PaneID: StartingAgent] = [:]
-    /// Conversations that were open when the app closed. Claude starts only when the user asks for it.
+    /// Conversations that were open when the app closed. Claude starts only when the user asks for it, or chose that in Settings.
     var resumeOffers: [PaneID: SavedSession] = [:]
+    /// Restored tabs whose Claude still has to be resumed by itself. Typing in one takes it out.
+    var autoResumes: Set<PaneID> = []
+    /// Newest last.
+    var closedTabs: [ClosedTab] = []
     /// Nil in tests, so they never touch the user's files.
     var tabMemory: TabMemory?
     var layouts: LayoutLibrary?
@@ -211,7 +215,7 @@ final class WorkspaceController: NSObject {
 
     func closeTab(_ pane: PaneID) {
         if !confirmClose(pane) { return }
-        removePane(pane)
+        closeByUser(pane)
     }
 
     /// Stop always asks, even when the shell looks idle. Never answers a waiting request.
@@ -225,7 +229,7 @@ final class WorkspaceController: NSObject {
             message: "Stop \"\(model.title(of: pane))\"?",
             detail: detail
         ) else { return }
-        removePane(pane)
+        closeByUser(pane)
     }
 
     func removePane(_ pane: PaneID) {
@@ -383,6 +387,7 @@ final class WorkspaceController: NSObject {
         }
         store.handleKey(key, pane: session.paneID)
         startCommands[session.paneID]?.noteUserTyped()
+        autoResumes.remove(session.paneID)
         // Typing before the start command cancels it.
         if startingAgents[session.paneID]?.typedAt == nil { startingAgents[session.paneID] = nil }
         return false

@@ -7,12 +7,14 @@ final class SettingsWindow {
     private let browser: BrowserSettings
     private let textSize: TextSizeSettings
     private let tabs: TabSettings
+    private let keepAwake: KeepAwake
     private var window: NSWindow?
 
-    init(browser: BrowserSettings, textSize: TextSizeSettings, tabs: TabSettings) {
+    init(browser: BrowserSettings, textSize: TextSizeSettings, tabs: TabSettings, keepAwake: KeepAwake) {
         self.browser = browser
         self.textSize = textSize
         self.tabs = tabs
+        self.keepAwake = keepAwake
     }
 
     func show() {
@@ -22,7 +24,7 @@ final class SettingsWindow {
     }
 
     private func makeWindow() -> NSWindow {
-        let view = SettingsView(browser: browser, textSize: textSize, tabs: tabs)
+        let view = SettingsView(browser: browser, textSize: textSize, tabs: tabs, keepAwake: keepAwake)
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "Settings"
         window.styleMask = [.titled, .closable]
@@ -37,6 +39,7 @@ struct SettingsView: View {
     @ObservedObject var browser: BrowserSettings
     let textSize: TextSizeSettings
     @ObservedObject var tabs: TabSettings
+    let keepAwake: KeepAwake
 
     var body: some View {
         Form {
@@ -52,11 +55,17 @@ struct SettingsView: View {
                 }
                 .disabled(!browser.isOn)
             }
+            AgentsSection(keepAwake: keepAwake)
             Section("Tabs") {
                 Toggle(isOn: $tabs.reopens) {
                     Text("Open my tabs again when the app starts")
-                    Text("With their splits, names and folders. Claude does not start by itself: a tab where it was open offers to resume the conversation.")
+                    Text("With their splits, names and folders. A tab where Claude was open offers to resume the conversation.")
                 }
+                Toggle(isOn: $tabs.resumesClaude) {
+                    Text("Resume Claude chats automatically")
+                    Text("When the app starts, Claude opens again in those tabs by itself. Nothing is sent to it. A tab where you type first is left alone.")
+                }
+                .disabled(!tabs.reopens)
             }
         }
         .formStyle(.grouped)

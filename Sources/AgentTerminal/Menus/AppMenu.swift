@@ -33,6 +33,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
             menuItem.title = "Open \(workspace.accounts.chosen.name)"
         }
         if menuItem.action == #selector(resumeClaude(_:)) { return workspace.mayResumeFocusedPane }
+        if menuItem.action == #selector(reopenClosedTab(_:)) { return workspace.mayReopenClosedTab }
         if menuItem.action == #selector(saveLayout(_:)) { return workspace.maySaveLayout }
         return true
     }
@@ -100,6 +101,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc func openClaude(_ sender: Any?) { workspace.openClaude(workspace.accounts.chosen) }
     @objc func newTab(_ sender: Any?) { workspace.newTab() }
     @objc func closeTab(_ sender: Any?) { workspace.closeFocusedTab() }
+    @objc func reopenClosedTab(_ sender: Any?) { workspace.reopenClosedTab() }
     @objc func splitRight(_ sender: Any?) { workspace.splitRight() }
     @objc func splitDown(_ sender: Any?) { workspace.splitDown() }
     @objc func toggleBrowser(_ sender: Any?) { workspace.toggleBrowser() }
@@ -173,6 +175,7 @@ enum AppMenu {
         menu.addItem(targetItem(menuTarget, title: "Resume Claude", action: #selector(AppMenuTarget.resumeClaude(_:)), key: "c", modifiers: [.command, .option]))
         menu.addItem(targetItem(menuTarget, title: "New Agent Task", action: #selector(AppMenuTarget.newAgentTask(_:)), key: "N", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Close Tab", action: #selector(AppMenuTarget.closeTab(_:)), key: "w"))
+        menu.addItem(targetItem(menuTarget, title: "Reopen Closed Tab", action: #selector(AppMenuTarget.reopenClosedTab(_:)), key: "T", modifiers: [.command, .shift]))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Split Right", action: #selector(AppMenuTarget.splitRight(_:)), key: "d"))
         menu.addItem(targetItem(menuTarget, title: "Split Down", action: #selector(AppMenuTarget.splitDown(_:)), key: "D", modifiers: [.command, .shift]))

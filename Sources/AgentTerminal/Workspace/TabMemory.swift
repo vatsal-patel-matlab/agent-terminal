@@ -20,6 +20,8 @@ final class TabMemory {
         self.settings = settings
     }
 
+    var resumesClaude: Bool { settings.reopens && settings.resumesClaude }
+
     /// The tabs of the last time. Nil when there are none, or when the user does not want them.
     func lastTabs() -> SavedWorkspace? {
         guard settings.reopens else { return nil }

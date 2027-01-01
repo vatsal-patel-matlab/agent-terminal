@@ -142,6 +142,7 @@ extension WorkspaceController: TerminalPaneSessionDelegate {
 
     func terminalSessionDidPaste(_ session: TerminalPaneSession) {
         store.handlePaste(pane: session.paneID)
+        autoResumes.remove(session.paneID)
     }
 
     func terminalSessionTitleDidChange(_ session: TerminalPaneSession, title: String) {

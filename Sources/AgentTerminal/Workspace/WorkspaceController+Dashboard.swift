@@ -94,7 +94,7 @@ extension WorkspaceController {
         let plan = StopPlan.make(tabs: tabs, group: group)
         guard let question = plan.question else { return }
         guard CloseConfirmation.confirmStopAll(message: question.message, detail: question.detail) else { return }
-        plan.panesToClose.forEach(removePane)
+        plan.panesToClose.forEach(closeByUser)
     }
 
     func setGoal(_ goal: String, for pane: PaneID) {

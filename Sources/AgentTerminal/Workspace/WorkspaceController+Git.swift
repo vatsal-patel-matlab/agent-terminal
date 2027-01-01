@@ -207,7 +207,8 @@ extension WorkspaceController: GitPaneSource {
     }
 
     /// The one way to run a command that the user chose in a tab. It is typed when the shell is ready.
-    func typeStartCommand(_ command: String, in pane: PaneID) {
+    /// No message is shown when the app does it by itself.
+    func typeStartCommand(_ command: String, in pane: PaneID, byUser: Bool = true) {
         guard let session = sessions[pane] else { return }
         startCommands[pane]?.stop()
         let starter = StartCommand()
@@ -219,7 +220,11 @@ extension WorkspaceController: GitPaneSource {
             onNotReady: { [weak self] in
                 self?.startingAgents[pane] = nil
                 self?.pendingTasks[pane] = nil
-                self?.showGitNotice(StartCommand.notReadyMessage)
+                if byUser {
+                    self?.showGitNotice(StartCommand.notReadyMessage)
+                } else {
+                    self?.logNotResumed(pane, reason: "shell not ready")
+                }
             }
         )
     }
