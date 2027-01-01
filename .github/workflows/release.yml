@@ -38,10 +38,11 @@ jobs:
           ditto -c -k --keepParent AgentTerminal.app AgentTerminal.zip
           shasum -a 256 AgentTerminal.zip > AgentTerminal.zip.sha256
       - name: Write what is new
-        # The commit titles since the last version are the list that the app shows.
+        # The commit titles since the last version are the list that the app shows. Titles with "Internal:" are left out.
         run: |
           last="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
-          git log --no-merges --format='- %s' "${last:+$last..}HEAD" > notes.md
+          git log --no-merges --invert-grep --grep='^Internal:' --format='- %s' "${last:+$last..}HEAD" > notes.md
+          [[ -s notes.md ]] || echo "- Small fixes" > notes.md
           cat notes.md
       - name: Publish
         env:

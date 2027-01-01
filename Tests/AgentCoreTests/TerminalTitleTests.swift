@@ -2,11 +2,11 @@ import AgentCore
 import Testing
 
 @Test(arguments: [
-    ("◐ Hobson work", "Hobson work"),
+    ("◐ Shop work", "Shop work"),
     ("✳ Claude Code", "Claude Code"),
     ("⠂ Fix login", "Fix login"),
-    ("Hobson work", "Hobson work"),
-    ("◐Hobson", "◐Hobson"),
+    ("Shop work", "Shop work"),
+    ("◐Shop", "◐Shop"),
     ("🚀 launch", "🚀 launch"),
     ("◐", "◐"),
     ("", ""),

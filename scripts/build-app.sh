@@ -28,7 +28,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/AgentTerminal"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 # Updates use the same installer as the first install.
-cp "$ROOT/scripts/install.sh" "$APP/Contents/Resources/install.sh"
+cp "$ROOT/scripts/install.sh" "$ROOT/scripts/agent-terminal" "$APP/Contents/Resources/"
 # macOS plays only sounds that are inside the app.
 cp /System/Library/Sounds/{Glass,Funk}.aiff "$APP/Contents/Resources/"
 

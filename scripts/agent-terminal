@@ -1,0 +1,74 @@
+#!/bin/bash
+# The `agent-terminal` command. It lives inside the app; the installer puts a link to it on the PATH.
+set -euo pipefail
+
+LIST="${AGENT_TERMINAL_LIST:-https://api.github.com/repos/vatsal-patel-matlab/agent-terminal/releases?per_page=30}"
+self="$0"
+while [[ -L "$self" ]]; do
+  link="$(readlink "$self")"
+  [[ "$link" == /* ]] && self="$link" || self="$(dirname "$self")/$link"
+done
+RESOURCES="$(cd "$(dirname "$self")" && pwd -P)"
+APP="$(dirname "$(dirname "$RESOURCES")")"
+
+fail() { echo "agent-terminal: $*" >&2; exit 1; }
+
+usage() {
+  cat <<'TEXT'
+agent-terminal [FOLDER]    Open the app. With a folder, open a new tab there.
+agent-terminal update      Install the newest version. Quit the app first.
+agent-terminal whats-new   Show what is new in each version.
+agent-terminal version     Show the installed version.
+agent-terminal help        Show this text.
+TEXT
+}
+
+current() { /usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$APP/Contents/Info.plist"; }
+
+fetch_list() {
+  list="$(mktemp)"
+  trap 'rm -f "$list"' EXIT
+  /usr/bin/curl -q -fsSL --connect-timeout 15 --max-time 60 -o "$list" "$LIST" \
+    || fail "GitHub did not answer. Try again later."
+}
+
+field() { /usr/bin/plutil -extract "$1" raw -o - "$list" 2>/dev/null; }
+
+whats_new() {
+  fetch_list
+  local index=0 tag mark installed
+  installed="$(current)"
+  echo "You have version $installed."
+  while tag="$(field "$index.tag_name")"; do
+    mark=""
+    [[ "${tag#v}" != "$installed" ]] || mark=" (yours)"
+    printf '\nVersion %s%s\n' "${tag#v}" "$mark"
+    # Only the list, and no control characters that could change the terminal.
+    field "$index.body" | LC_ALL=C tr -d '\000-\010\013-\037\177' | grep '^- ' || true
+    index=$((index + 1))
+  done
+  [[ "$index" -gt 0 ]] || fail "GitHub's answer could not be read."
+}
+
+update() {
+  fetch_list
+  local newest
+  newest="$(field 0.tag_name)" || fail "GitHub's answer could not be read."
+  if [[ "${newest#v}" == "$(current)" ]]; then
+    echo "You have the newest version, $(current)."
+    return
+  fi
+  AGENT_TERMINAL_FOLDER="$(dirname "$APP")" /bin/bash "$RESOURCES/install.sh"
+}
+
+case "${1:-}" in
+  "") /usr/bin/open "$APP" ;;
+  update) update ;;
+  whats-new) whats_new ;;
+  version | --version | -v) current ;;
+  help | --help | -h) usage ;;
+  *)
+    [[ -d "$1" ]] || { usage >&2; fail "no such folder or command: $1"; }
+    /usr/bin/open -a "$APP" "$(cd "$1" && pwd)"
+    ;;
+esac

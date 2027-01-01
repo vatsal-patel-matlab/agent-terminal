@@ -83,6 +83,34 @@ target_folder() {
   fi
 }
 
+# Puts the `agent-terminal` command in the first usable folder that the shell already searches.
+link_command() {
+  local command="$1/Contents/Resources/agent-terminal" folder="" candidate link
+  [[ -x "$command" ]] || return 0
+  for candidate in ${AGENT_TERMINAL_BIN:+"$AGENT_TERMINAL_BIN"} /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin"; do
+    if [[ -d "$candidate" && -w "$candidate" && ":$PATH:" == *":$candidate:"* ]]; then
+      folder="$candidate"
+      break
+    fi
+  done
+  if [[ -z "$folder" ]]; then
+    folder="$HOME/.local/bin"
+    mkdir -p "$folder"
+  fi
+  link="$folder/agent-terminal"
+  # Somebody else's program with this name stays.
+  if [[ -e "$link" || -L "$link" ]] && [[ "$(readlink "$link")" != *"/$APP_NAME/Contents/Resources/agent-terminal" ]]; then
+    echo "The command was not added, because $link already exists."
+    return 0
+  fi
+  ln -sfn "$command" "$link" || return 0
+  if [[ ":$PATH:" == *":$folder:"* ]]; then
+    echo "Command added. Try: agent-terminal help"
+  else
+    echo "Command added in $folder. Add that folder to your PATH to use: agent-terminal help"
+  fi
+}
+
 install_app() {
   [[ "$(uname -s)" == Darwin ]] || fail "this app needs a Mac."
   [[ "$(/usr/bin/sw_vers -productVersion | cut -d. -f1)" -ge 14 ]] || fail "this app needs macOS 14 or later."
@@ -100,6 +128,7 @@ install_app() {
   mkdir -p "$folder"
   replace "$work/$APP_NAME" "$target" || fail "could not write to $folder. An older copy, if any, is still there."
   echo "Installed version $(info "$target" CFBundleShortVersionString) in $target"
+  link_command "$target"
   [[ -n "${AGENT_TERMINAL_FOLDER:-}" ]] || /usr/bin/open "$target"
 }
 

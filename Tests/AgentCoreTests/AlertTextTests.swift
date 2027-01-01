@@ -66,7 +66,7 @@ private func permission(_ tool: String, _ input: Any) -> String? {
 }
 
 @Test func thePlaceIsProjectAndTab() {
-    #expect(AlertText.place(folder: "/Users/me/hobson", home: "/Users/me", tab: "api") == "hobson · api")
+    #expect(AlertText.place(folder: "/Users/me/shop", home: "/Users/me", tab: "api") == "shop · api")
     #expect(AlertText.place(folder: "/Users/me", home: "/Users/me", tab: "api") == "~ · api")
     #expect(AlertText.place(folder: "", home: "/Users/me", tab: "api") == "api")
     let long = AlertText.place(folder: "/a", home: "/", tab: String(repeating: "t", count: 200))

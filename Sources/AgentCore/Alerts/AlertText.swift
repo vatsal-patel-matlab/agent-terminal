@@ -25,7 +25,7 @@ public enum AlertText {
         }
     }
 
-    /// Where the agent runs, such as "hobson · api server".
+    /// Where the agent runs, such as "shop · api server".
     public static func place(folder: String, home: String, tab: String) -> String {
         let project = folder == home ? "~" : (folder as NSString).lastPathComponent
         let parts = [project, tab].compactMap { clean($0, limit: placeLimit) }

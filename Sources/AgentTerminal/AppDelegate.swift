@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updatePopover: UpdatePopover?
     private var pendingChange: StatusChange?
     private var handlingHook = false
+    /// Folders that arrived before the window was ready.
+    private var waitingFolders: [String] = []
+    private var isReady = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -86,7 +89,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.menuTarget = menuTarget
         AppMenu.install(menuTarget: menuTarget)
 
-        workspace.bootstrapIfNeeded()
+        workspace.bootstrapIfNeeded(folders: waitingFolders)
+        waitingFolders = []
+        isReady = true
+    }
+
+    /// `agent-terminal FOLDER`, or a folder dropped on the Dock icon. At the start, macOS calls this before the window exists.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let folders = urls.filter { $0.isFileURL && $0.hasDirectoryPath }.map(\.path)
+        guard isReady, let workspace else {
+            waitingFolders += folders
+            return
+        }
+        folders.forEach { workspace.newTab(in: $0) }
+        showMainWindow()
     }
 
     @MainActor

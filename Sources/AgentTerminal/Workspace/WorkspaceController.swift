@@ -117,11 +117,13 @@ final class WorkspaceController: NSObject {
         connectGitPanel()
     }
 
-    func bootstrapIfNeeded() {
+    /// Opens the first tab, or one tab for each folder that the app was started with.
+    func bootstrapIfNeeded(folders: [String] = []) {
         guard !didBootstrap else { return }
         didBootstrap = true
-        startSession(model.focusedPane, directory: homeDirectory)
+        startSession(model.focusedPane, directory: folders.first ?? homeDirectory)
         refreshAfterUserFocus()
+        folders.dropFirst().forEach { newTab(in: $0) }
     }
 
     func refreshUI() {
@@ -152,10 +154,10 @@ final class WorkspaceController: NSObject {
 
     // MARK: Tabs and splits
 
-    func newTab() {
+    func newTab(in folder: String? = nil) {
         dashboardVisible = false
         let pane = PaneID()
-        startSession(pane, directory: directoryForNewPane())
+        startSession(pane, directory: folder ?? directoryForNewPane())
         model.addTab(pane)
         refreshAfterUserFocus()
     }
