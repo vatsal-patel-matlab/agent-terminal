@@ -17,10 +17,7 @@ class PaneNoticeBar: NSView {
         label.font = .systemFont(ofSize: 11)
         label.textColor = Theme.text
         label.lineBreakMode = .byTruncatingTail
-        for button in buttons {
-            button.bezelStyle = .inline
-            button.font = .systemFont(ofSize: 11, weight: .medium)
-        }
+        buttons.forEach { $0.styleAsBarLink() }
         addSubview(label)
         buttons.forEach(addSubview)
     }
@@ -36,7 +33,7 @@ class PaneNoticeBar: NSView {
             button.frame = NSRect(
                 x: right - size.width, y: (bounds.height - size.height) / 2, width: size.width, height: size.height
             )
-            right = button.frame.minX - 8
+            right = button.frame.minX - 14
         }
         label.frame = NSRect(x: 10, y: 5, width: max(0, right - 10), height: 18)
     }
@@ -52,6 +49,7 @@ final class ResumeBarView: PaneNoticeBar {
 
     init() {
         super.init(text: "Claude was open in this tab.", buttons: [resume, dismiss])
+        dismiss.contentTintColor = Theme.mutedText
         for button in [resume, dismiss] {
             button.target = self
             button.action = #selector(press(_:))

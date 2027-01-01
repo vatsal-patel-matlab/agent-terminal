@@ -20,10 +20,9 @@ struct SavePromptForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Save Prompt")
-                .font(.system(size: 16, weight: .semibold))
+            SheetTitle(symbol: "square.and.pencil", title: "Save Prompt")
             TextField("Name, such as Review my changes", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .inputFace()
                 .accessibilityLabel("Name of the prompt")
             PromptField(text: $text, onSubmit: save, onEscape: onCancel)
             if replaces {

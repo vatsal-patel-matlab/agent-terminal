@@ -21,11 +21,7 @@ final class QueueBarView: NSView {
         wantsLayer = true
         summary.font = .systemFont(ofSize: 11)
         summary.lineBreakMode = .byTruncatingTail
-        [action, extra, remove].forEach {
-            $0.bezelStyle = .inline
-            $0.isBordered = false
-            $0.font = .systemFont(ofSize: 11, weight: .medium)
-        }
+        [action, extra, remove].forEach { $0.styleAsBarLink() }
         action.target = self
         action.action = #selector(pressAction)
         extra.target = self

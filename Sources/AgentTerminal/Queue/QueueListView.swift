@@ -57,8 +57,8 @@ final class QueueListView: NSView {
             addRow(item, index: index)
         }
         let add = NSButton(title: "+ Add prompt", target: self, action: #selector(addPressed))
-        add.bezelStyle = .inline
-        add.isBordered = false
+        add.styleAsBarLink()
+        add.alignment = .left
         add.setAccessibilityLabel("Add prompt")
         add.frame = NSRect(x: 10, y: 6, width: 120, height: 20)
         addSubview(add)
@@ -72,21 +72,14 @@ final class QueueListView: NSView {
         label.font = .systemFont(ofSize: 11)
         label.lineBreakMode = .byTruncatingTail
         label.textColor = item.id == selected ? Theme.text : Theme.mutedText
-        label.frame = NSRect(x: 10, y: y, width: max(0, bounds.width - 120), height: 20)
+        label.frame = NSRect(x: 10, y: y, width: max(0, bounds.width - 76), height: 20)
         addSubview(label)
         if !locked {
-            let edit = NSButton(title: "Edit", target: self, action: #selector(editPressed(_:)))
-            edit.bezelStyle = .inline
-            edit.isBordered = false
-            edit.tag = index
-            edit.frame = NSRect(x: bounds.width - 100, y: y, width: 44, height: 20)
+            let edit = StripIconButton(symbol: "pencil", label: "Edit", pointSize: 11) { [weak self] in self?.onEdit?(item.id) }
+            edit.frame = NSRect(x: bounds.width - 58, y: y, width: 22, height: 22)
             addSubview(edit)
-            let close = NSButton(title: "x", target: self, action: #selector(removePressed(_:)))
-            close.bezelStyle = .inline
-            close.isBordered = false
-            close.tag = index
-            close.setAccessibilityLabel("Remove")
-            close.frame = NSRect(x: bounds.width - 50, y: y, width: 24, height: 20)
+            let close = StripIconButton(symbol: "xmark", label: "Remove", pointSize: 9) { [weak self] in self?.onRemove?(item.id) }
+            close.frame = NSRect(x: bounds.width - 32, y: y, width: 22, height: 22)
             addSubview(close)
         }
     }
@@ -118,14 +111,4 @@ final class QueueListView: NSView {
     }
 
     @objc private func addPressed() { onAdd?() }
-
-    @objc private func editPressed(_ sender: NSButton) {
-        guard rows.indices.contains(sender.tag) else { return }
-        onEdit?(rows[sender.tag].id)
-    }
-
-    @objc private func removePressed(_ sender: NSButton) {
-        guard rows.indices.contains(sender.tag) else { return }
-        onRemove?(rows[sender.tag].id)
-    }
 }

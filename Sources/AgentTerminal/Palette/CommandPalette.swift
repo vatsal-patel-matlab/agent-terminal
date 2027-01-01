@@ -5,25 +5,16 @@ import SwiftUI
 /// Finds and runs every command of the menus, goes to every open tab (⇧⌘P), and opens old Claude chats (⇧⌘F).
 @MainActor
 final class CommandPalette: NSObject {
-    enum Mode {
-        case everything, chats
-
-        var title: String { self == .chats ? "Search Chats" : "Command Palette" }
-        var placeholder: String { self == .chats ? "Search your Claude chats" : "Search commands, tabs and chats" }
-        /// With fewer letters, almost every chat would be found.
-        var lettersForChats: Int { self == .chats ? 0 : 3 }
-    }
-
     private static let recentKey = "paletteRecent"
     private static let loadingPoll = 0.3
-    private static let size = NSSize(width: 620, height: 400)
+    private static let size = NSSize(width: 680, height: 480)
+    private static let recentShown = 4
 
     private let workspace: WorkspaceController
     private let defaults: UserDefaults
     private let model = PaletteModel()
     private let field = NSTextField()
     private let chats = ClaudeChatLibrary()
-    private var mode = Mode.everything
     private var chatSearch: Task<Void, Never>?
     /// Once for each opening of the palette, and only when chats are searched.
     private var hasRefreshedChats = false
@@ -40,11 +31,11 @@ final class CommandPalette: NSObject {
     }
 
     /// The shortcut of the other mode changes the open palette to it.
-    func toggle(_ mode: Mode = .everything) {
-        if isOpen, mode == self.mode { close() } else { show(mode) }
+    func toggle(_ mode: PaletteMode = .everything) {
+        if isOpen, mode == model.mode { close() } else { show(mode) }
     }
 
-    private func show(_ mode: Mode) {
+    private func show(_ mode: PaletteMode, query: String = "") {
         let panel = panel ?? makePanel()
         self.panel = panel
         if isOpen {
@@ -52,18 +43,30 @@ final class CommandPalette: NSObject {
             close()
         }
         earlierWindow = NSApp.keyWindow ?? workspace.window
-        self.mode = mode
+        model.mode = mode
         panel.title = mode.title
         field.placeholderString = mode.placeholder
         field.setAccessibilityLabel(mode.placeholder)
         entries = mode == .chats ? [] : openTabs() + MenuCommands.entries(in: NSApp.mainMenu)
         hasRefreshedChats = false
-        field.stringValue = ""
+        field.stringValue = query
         search()
         place(panel)
         isOpen = true
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
+        field.currentEditor()?.selectedRange = NSRange(location: (query as NSString).length, length: 0)
+    }
+
+    /// Keeps what is typed.
+    private func change(to mode: PaletteMode) {
+        guard mode != model.mode else { return }
+        show(mode, query: field.stringValue)
+    }
+
+    private func showShortcuts() {
+        close()
+        DispatchQueue.main.async { [weak workspace] in workspace?.showShortcuts() }
     }
 
     private func close() {
@@ -90,10 +93,10 @@ final class CommandPalette: NSObject {
     }
 
     private func search() {
-        let found = PaletteSearch.ranked(entries.map(\.item), query: field.stringValue, recent: recent)
         let query = field.stringValue
-        let wantsChats = query.trimmingCharacters(in: .whitespaces).count >= mode.lettersForChats
-        model.show(found.map { entries[$0] }, chatsFollow: wantsChats)
+        let isSearching = query.contains { !$0.isWhitespace }
+        let wantsChats = query.trimmingCharacters(in: .whitespaces).count >= model.mode.lettersForChats
+        model.show(isSearching ? foundEntries(query) : sortedEntries(), chatsFollow: wantsChats)
         chatSearch?.cancel()
         guard wantsChats else { return }
         chatSearch = Task { [weak self] in
@@ -101,6 +104,29 @@ final class CommandPalette: NSObject {
                 try? await Task.sleep(for: .seconds(Self.loadingPoll))
             }
         }
+    }
+
+    private func foundEntries(_ query: String) -> [PaletteEntry] {
+        PaletteSearch.ranked(entries.map(\.item), query: query, recent: recent).map { under("Best matches", entries[$0]) }
+    }
+
+    /// Before anything is typed: the last used ones, and then all of them in their groups.
+    private func sortedEntries() -> [PaletteEntry] {
+        let byKey = Dictionary(entries.map { ($0.item.key, $0) }, uniquingKeysWith: { first, _ in first })
+        let used = recent.compactMap { byKey[$0] }.prefix(Self.recentShown)
+        let usedKeys = Set(used.map(\.item.key))
+        let rest = entries.filter { !usedKeys.contains($0.item.key) }
+        let tabs = rest.filter { $0.look.group == nil }.map { under("Open tabs", $0) }
+        let groups = CommandGroup.allCases.flatMap { group in
+            rest.filter { $0.look.group == group }.map { under(group.rawValue, $0) }
+        }
+        return used.map { under("Recent", $0) } + tabs + groups
+    }
+
+    private func under(_ section: String, _ entry: PaletteEntry) -> PaletteEntry {
+        var entry = entry
+        entry.section = section
+        return entry
     }
 
     /// True when more chats are still being read, so that it is worth to search again.
@@ -129,9 +155,11 @@ final class CommandPalette: NSObject {
             return PaletteEntry(
                 item: PaletteItem(
                     key: "chat \(chat.accountFolder) \(chat.session)", title: chat.title,
-                    path: place.compactMap { $0 }.joined(separator: " · ")
+                    path: ""
                 ),
-                shortcut: nil, chat: chat,
+                shortcut: nil,
+                look: CommandLook("bubble.left", nil, place.compactMap { $0 }.joined(separator: " · ")),
+                section: field.stringValue.isEmpty ? "Recent chats" : "Chats", chat: chat,
                 run: { [weak workspace] in workspace?.openChat(chat) }
             )
         }
@@ -145,6 +173,7 @@ final class CommandPalette: NSObject {
                 // By id, because a title can say what the agent works on, and that does not belong on the disk.
                 item: PaletteItem(key: "tab \(pane.rawValue)", title: workspace.model.title(of: pane), path: "Open Tab"),
                 shortcut: nil,
+                look: CommandLook("terminal", nil, (workspace.folder(of: pane) as NSString).abbreviatingWithTildeInPath),
                 run: { [weak workspace] in workspace?.openPane(pane) }
             )
         }
@@ -164,51 +193,25 @@ final class CommandPalette: NSObject {
     private func makePanel() -> NSPanel {
         let panel = PalettePanel(
             contentRect: NSRect(origin: .zero, size: Self.size),
-            styleMask: [.titled, .closable], backing: .buffered, defer: false
+            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false
         )
+        // Only the title bar is hidden. VoiceOver still reads the title, and macOS draws the round corners.
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            panel.standardWindowButton(button)?.isHidden = true
+        }
         panel.isReleasedWhenClosed = false
         panel.appearance = NSAppearance(named: .darkAqua)
-        panel.backgroundColor = Theme.window
+        panel.backgroundColor = Theme.raised
+        panel.animationBehavior = .utilityWindow
         panel.delegate = self
-        setUpField()
-        panel.contentView = makeContent()
-        return panel
-    }
-
-    private func setUpField() {
-        field.font = .systemFont(ofSize: 16)
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.cell?.isScrollable = true
-        field.cell?.wraps = false
+        panel.contentView = PaletteContentView(
+            field: field, model: model, onRun: { [weak self] in self?.run($0) },
+            onMode: { [weak self] in self?.change(to: $0) }, onShortcuts: { [weak self] in self?.showShortcuts() }
+        )
         field.delegate = self
-    }
-
-    private func makeContent() -> NSView {
-        let content = NSView()
-        let line = NSBox()
-        line.boxType = .separator
-        let list = NSHostingView(rootView: PaletteListView(model: model) { [weak self] in self?.run($0) })
-        // Otherwise a long list would make the window grow.
-        list.sizingOptions = []
-        for view in [field, line, list] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            field.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
-            field.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
-            field.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
-            line.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 10),
-            line.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            line.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            list.topAnchor.constraint(equalTo: line.bottomAnchor),
-            list.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            list.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            list.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-        ])
-        return content
+        return panel
     }
 
     /// In the upper part of the main window, which is where the user looks.
@@ -240,6 +243,7 @@ extension CommandPalette: NSTextFieldDelegate {
         case #selector(NSResponder.moveUp(_:)): move(-1)
         case #selector(NSResponder.moveDown(_:)): move(1)
         case #selector(NSResponder.insertNewline(_:)): model.selectedEntry.map(run)
+        case #selector(NSResponder.insertTab(_:)): change(to: model.mode == .chats ? .everything : .chats)
         case #selector(NSResponder.cancelOperation(_:)): close()
         default: return false
         }
@@ -254,7 +258,7 @@ private final class PalettePanel: NSPanel {
         guard flags == .command, event.charactersIgnoringModifiers == "w" else {
             return super.performKeyEquivalent(with: event)
         }
-        performClose(nil)
+        close()
         return true
     }
 }

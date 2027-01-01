@@ -5,6 +5,8 @@ import SwiftUI
 /// ⌃⌥⌘A from any app. Carbon's hot keys need no Accessibility permission. On until the user turns it off.
 @MainActor
 final class GlobalShortcut: ObservableObject {
+    static let title = "Jump to the waiting agent from any app"
+    static let keys = "⌃⌥⌘A"
     private static let key = "globalShortcut"
     private static let signature: OSType = 0x4147_544D // "AGTM"
 
@@ -70,7 +72,7 @@ struct GlobalShortcutSection: View {
     var body: some View {
         Section("Global Shortcut") {
             Toggle(isOn: $shortcut.isOn) {
-                Text("Jump to the waiting agent from any app (⌃⌥⌘A)")
+                Text("\(GlobalShortcut.title) (\(GlobalShortcut.keys))")
                 Text("When no agent needs you, it only brings Agent Terminal to the front.")
             }
             if shortcut.isOn, shortcut.failed {

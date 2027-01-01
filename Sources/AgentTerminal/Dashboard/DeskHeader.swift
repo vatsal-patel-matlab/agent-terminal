@@ -8,10 +8,11 @@ struct DeskHeader: View {
     let actions: DashboardActions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 14) {
-                title
+                title.layoutPriority(1)
                 Spacer(minLength: 0)
+                pulse
                 buttons
             }
             if detail.worktree != nil || model.showsBrowser {
@@ -27,7 +28,7 @@ struct DeskHeader: View {
             if !detail.neighbours.isEmpty { neighbours }
         }
         .padding(.horizontal, DashboardLook.deskPadding)
-        .padding(.vertical, 12)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -35,11 +36,11 @@ struct DeskHeader: View {
     private var hasConflict: Bool { detail.worktree?.state == .conflict }
 
     private var title: some View {
-        HStack(alignment: .top, spacing: 10) {
-            StatusMarkIcon(mark: detail.mark, size: 16).padding(.top, 1)
+        HStack(spacing: 12) {
+            StatusTile(mark: detail.mark, size: 36)
             VStack(alignment: .leading, spacing: 3) {
                 Text(detail.name)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color(Theme.text))
                 HStack(spacing: 0) {
                     Text(detail.mark.word).foregroundStyle(Color(detail.mark.color))
@@ -55,6 +56,16 @@ struct DeskHeader: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Only where there is room for it.
+    @ViewBuilder private var pulse: some View {
+        if let row = model.selectedRow, row.showsPulse {
+            ViewThatFits(in: .horizontal) {
+                PulseView(slots: row.pulse, live: row.mark == .status(.working)).frame(width: 170)
+                Color.clear.frame(width: 0, height: 0)
+            }
+        }
     }
 
     private var tabs: some View {
@@ -98,7 +109,7 @@ struct DeskHeader: View {
         HStack(spacing: 6) {
             ForEach(detail.controls.shown, id: \.self) { action in
                 Button { actions.press(action) } label: { label(action) }
-                    .buttonStyle(DashboardButtonStyle(kind: action == .startNow || action == .reopen ? .filled : .quiet))
+                    .buttonStyle(DashboardButtonStyle(kind: action == .startNow || action == .reopen ? .accent : .filled))
                     .help(action.hint)
                     .popover(isPresented: action == .tryIt ? $model.showsTryIt : .constant(false), arrowEdge: .bottom) {
                         TryItView(model: model, folder: detail.folder, onRun: actions.runTry)
@@ -107,7 +118,7 @@ struct DeskHeader: View {
             if !detail.controls.more.isEmpty {
                 Menu {
                     ForEach(detail.controls.more, id: \.self) { action in
-                        Button(action.title) { actions.press(action) }.help(action.hint)
+                        Button { actions.press(action) } label: { Label(action.title, systemImage: action.symbol) }.help(action.hint)
                     }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 28, height: 28)
@@ -122,9 +133,6 @@ struct DeskHeader: View {
     }
 
     private func label(_ action: DashboardAction) -> some View {
-        HStack(spacing: 5) {
-            Text(action.title)
-            if let symbol = action.symbol { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)) }
-        }
+        ButtonFace(title: action.title, symbol: action.symbol)
     }
 }

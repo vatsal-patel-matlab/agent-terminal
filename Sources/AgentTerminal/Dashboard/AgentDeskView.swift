@@ -50,26 +50,19 @@ struct AgentDeskView: View {
             }
             if !detail.queue.isEmpty { QueuedMessages(detail: detail, actions: actions) }
         }
-        .frame(maxWidth: DashboardLook.readingWidth, alignment: .leading)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, DashboardLook.deskPadding)
-        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DashboardLook.terminalPadding)
     }
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(DashboardModel.emptyMessage)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color(Theme.text))
-            Text("Give Claude a task in your project folder, or in a separate copy when several work at once. Its terminal, its changes and the commit are on this page.")
-                .font(.system(size: 13)).lineSpacing(3)
-                .foregroundStyle(Color(Theme.mutedText))
-                .frame(maxWidth: 420, alignment: .leading)
-            Button("New agent  ⇧⌘N", action: actions.newTask)
-                .buttonStyle(DashboardButtonStyle(kind: .accent)).padding(.top, 6)
+        EmptyPage(
+            symbol: "sparkle", title: DashboardModel.emptyMessage,
+            text: "It works in your project folder, or in a separate copy when several work at once. You see its terminal, its changes and the commit on this page.",
+            tint: Theme.accentText
+        ) {
+            Button(action: actions.newTask) { ButtonFace(title: "New agent", symbol: "plus", shortcut: "⇧⌘N") }
+                .buttonStyle(DashboardButtonStyle(kind: .accent))
         }
-        .padding(48)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -98,15 +91,18 @@ private struct WaitingTaskView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                Label(task.reason, systemImage: "clock")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color(Theme.mutedText))
                 Text(task.text)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: 14))
                     .lineSpacing(4)
                     .foregroundStyle(Color(Theme.text))
                     .textSelection(.enabled)
-                Text(task.reason)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color(Theme.mutedText))
             }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card()
             .frame(maxWidth: DashboardLook.readingWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(DashboardLook.deskPadding)

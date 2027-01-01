@@ -33,31 +33,32 @@ struct DiffEmptyView: View {
     let onShowAll: () -> Void
 
     var body: some View {
-        VStack(spacing: 6) {
-            mark.accessibilityHidden(true)
-            Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(Theme.text))
-            if let explanation {
-                Text(explanation)
-                    .font(.system(size: 12)).foregroundStyle(Color(Theme.mutedText))
-                    .multilineTextAlignment(.center).lineSpacing(2)
+        if state == .loading {
+            ProgressView(title).controlSize(.small).font(.system(size: 12))
+                .foregroundStyle(Color(Theme.mutedText))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            EmptyPage(symbol: symbol, title: title, text: explanation, tint: tint) {
+                button.buttonStyle(DashboardButtonStyle(kind: .filled))
             }
-            button.buttonStyle(DashboardButtonStyle(kind: .filled)).padding(.top, 10)
         }
-        .frame(maxWidth: 300)
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    @ViewBuilder private var mark: some View {
+    private var symbol: String {
         switch state {
-        case .loading: ProgressView().controlSize(.small)
-        case .failed: symbol("exclamationmark.triangle", color: Theme.statusFailed)
-        case .noChanges, .allCommitted, .nothingHere: EmptyView()
+        case .loading: return "hourglass"
+        case .failed: return "exclamationmark.triangle"
+        case .noChanges, .nothingHere: return "doc.text"
+        case .allCommitted: return "checkmark"
         }
     }
 
-    private func symbol(_ name: String, color: NSColor) -> some View {
-        Image(systemName: name).font(.system(size: 18)).foregroundStyle(Color(color))
+    private var tint: NSColor {
+        switch state {
+        case .failed: return Theme.statusFailed
+        case .allCommitted: return Theme.statusDone
+        case .loading, .noChanges, .nothingHere: return Theme.mutedText
+        }
     }
 
     @ViewBuilder private var button: some View {
@@ -82,7 +83,8 @@ struct DiffEmptyView: View {
         switch state {
         case .loading: return nil
         case .failed: return "The changes could not be read, so there may be some that you do not see here."
-        case .noChanges, .allCommitted, .nothingHere: return nil
+        case .noChanges: return "What an agent changes in this folder is shown here line by line."
+        case .allCommitted, .nothingHere: return nil
         }
     }
 }

@@ -3,8 +3,8 @@ import AppKit
 import SwiftUI
 
 enum DashboardLook {
-    static let railWidth: CGFloat = 288
-    static let narrowRailWidth: CGFloat = 252
+    static let railWidth: CGFloat = 308
+    static let narrowRailWidth: CGFloat = 264
     static let narrowWidth: CGFloat = 960
     /// Longer lines are hard to read.
     static let readingWidth: CGFloat = 720
@@ -111,6 +111,16 @@ extension DashboardAction {
         }
     }
 
-    /// Goes somewhere else, and says so.
-    var symbol: String? { self == .openTab || self == .tryIt ? "arrow.up.right" : nil }
+    var symbol: String {
+        switch self {
+        case .openTab: return "arrow.up.right"
+        case .tryIt, .startNow: return "play"
+        case .handOff: return "arrowshape.turn.up.right"
+        case .moveToCopy: return "square.on.square"
+        case .stop: return "stop.circle"
+        case .edit: return "pencil"
+        case .remove, .removeWorktree: return "trash"
+        case .reopen: return "sparkle"
+        }
+    }
 }

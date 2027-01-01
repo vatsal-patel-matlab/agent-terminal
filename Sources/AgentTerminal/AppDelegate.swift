@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updatePopover: UpdatePopover?
     private var settingsWindow: SettingsWindow?
     private var globalShortcut: GlobalShortcut?
+    private var searchTip: SearchTip?
     private var pendingChange: StatusChange?
     private var handlingHook = false
     /// Folders that arrived before the window was ready.
@@ -90,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         self.settingsWindow = settingsWindow
         workspace.showSettings = { settingsWindow.show() }
+        workspace.showShortcuts = { settingsWindow.show(.shortcuts) }
         self.workspace = workspace
         workspace.attach(to: window)
         let monitor = RepositoryMonitor(runner: .shared, store: store, panes: workspace)
@@ -118,9 +120,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.updatePopover = updatePopover
         updates.start()
         guard let inbox else { return }
+        let palette = CommandPalette(workspace: workspace, defaults: .standard)
+        workspace.showPalette = { [weak palette] in palette?.toggle() }
         let menuTarget = AppMenuTarget(
             workspace: workspace, claudeConnection: claudeConnection, inbox: inbox, updatePopover: updatePopover,
-            palette: CommandPalette(workspace: workspace, defaults: .standard)
+            palette: palette
         )
         self.menuTarget = menuTarget
         AppMenu.install(menuTarget: menuTarget)
@@ -128,6 +132,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         workspace.bootstrapIfNeeded(folders: waitingFolders)
         waitingFolders = []
         isReady = true
+        let searchTip = SearchTip(defaults: .standard)
+        self.searchTip = searchTip
+        searchTip.showOnce(under: workspace.tabStrip.searchButton) { [weak palette] in palette?.toggle() }
     }
 
     /// `agent-terminal FOLDER`, or a folder dropped on the Dock icon. At the start, macOS calls this before the window exists.

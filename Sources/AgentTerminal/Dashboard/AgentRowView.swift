@@ -12,34 +12,26 @@ struct AgentRowView: View {
         Button {
             actions.open(row.id)
         } label: {
-            HStack(alignment: .top, spacing: 9) {
-                StatusMarkIcon(mark: row.mark).padding(.top, 1)
+            HStack(alignment: .top, spacing: 10) {
+                StatusTile(mark: row.mark)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(row.name)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Color(Theme.text))
                         Spacer(minLength: 0)
-                        if let context = row.context { ContextLabel(context: context).font(.system(size: 11)) }
                         Text(row.timeText)
                             .font(.system(size: 11).monospacedDigit())
                             .foregroundStyle(Color(Theme.mutedText))
                     }
-                    if !line.isEmpty { Text(line).font(.system(size: 12)).foregroundStyle(nowColor) }
-                    if row.showsPulse {
-                        PulseView(slots: row.pulse, live: row.mark == .status(.working))
-                            .padding(.top, 3)
-                    }
+                    if !now.isEmpty { Text(now).font(.system(size: 12)).foregroundStyle(nowColor) }
+                    if !row.metaLine.isEmpty || warning != nil { place }
                 }
                 .lineLimit(1)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
-            .background(background)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.controlRadius).strokeBorder(border, lineWidth: 1)
-            }
+            .padding(10)
+            .background(background, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(border))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -50,27 +42,35 @@ struct AgentRowView: View {
         .accessibilityHint("Shows its terminal. Return types in it.")
     }
 
+    private var place: some View {
+        HStack(spacing: 8) {
+            Text(row.metaLine).foregroundStyle(Color(Theme.mutedText))
+            Spacer(minLength: 0)
+            if let warning { ContextLabel(context: warning) }
+        }
+        .font(.system(size: 11))
+    }
+
+    /// The number is at the top of its page. In the list it is only news when it is nearly full.
+    private var warning: ContextUsage? { row.context.flatMap { $0.isNearlyFull ? $0 : nil } }
+
     /// A question stays visible in a long list, also when another row is chosen.
     private var needsAnswer: Bool { row.nowTone == .permission && row.pane != nil }
 
     private var border: Color {
-        if needsAnswer { return Color(Theme.statusPermission).opacity(row.selected ? 0.55 : 0.3) }
+        if needsAnswer { return Color(Theme.statusPermission).opacity(row.selected ? 0.6 : 0.3) }
         // Green like the tick. Blue means working.
-        if row.isFinished { return Color(Theme.statusDone).opacity(row.selected ? 0.55 : 0.3) }
-        return .clear
+        if row.isFinished { return Color(Theme.statusDone).opacity(row.selected ? 0.6 : 0.3) }
+        return row.selected ? Color(Theme.hairline) : .clear
     }
 
     private var background: Color {
-        if row.selected { return Color(nsColor: Theme.selection) }
-        if hovering { return Color(nsColor: Theme.hover) }
-        return .clear
+        if row.selected { return Color(Theme.selection) }
+        return hovering ? Color(Theme.hover) : .clear
     }
 
-    /// A stopped one is under "Stopped" already, so only its place is news.
-    private var line: String {
-        let now = row.mark == .stopped ? "" : row.waitLine ?? row.nowLine
-        return (needsAnswer ? [now, row.metaLine] : [row.metaLine, now]).filter { !$0.isEmpty }.joined(separator: "  ·  ")
-    }
+    /// What it does now. A stopped one is under "Stopped" already, so only its place is news.
+    private var now: String { row.mark == .stopped ? "" : row.waitLine ?? row.nowLine }
 
     private var nowColor: Color {
         switch row.nowTone {

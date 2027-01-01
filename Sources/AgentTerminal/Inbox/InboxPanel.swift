@@ -11,7 +11,7 @@ final class InboxPanel: NSObject, NSWindowDelegate {
     private let folderOf: (PaneID) -> String
     private let onOpen: (PaneID) -> Void
     private var panel: NSPanel?
-    private var model = InboxModel()
+    let model = InboxModel()
     private var keyMonitor: Any?
     private var tick: Timer?
     private var allowLock = AllowLock()
@@ -69,6 +69,9 @@ final class InboxPanel: NSObject, NSWindowDelegate {
             backing: .buffered, defer: false
         )
         panel.title = "Inbox"
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.backgroundColor = Theme.raised
+        panel.titlebarAppearsTransparent = true
         panel.isReleasedWhenClosed = false
         panel.delegate = self
         panel.minSize = NSSize(width: 720, height: 420)
@@ -79,7 +82,7 @@ final class InboxPanel: NSObject, NSWindowDelegate {
 
     private func actions() -> InboxActions {
         InboxActions(
-            select: { [weak self] row in self?.model.selected = row },
+            select: { [weak self] row in self?.select(row) },
             allow: { [weak self] in self?.allow() },
             deny: { [weak self] in self?.beginDeny() },
             sendDeny: { [weak self] in self?.sendDeny() },
@@ -127,7 +130,9 @@ final class InboxPanel: NSObject, NSWindowDelegate {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        if event.isARepeat { return true }
+        // While the user writes, a held key and the arrows belong to the text.
+        let isWriting = panel?.firstResponder is NSText
+        if event.isARepeat { return !isWriting }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if event.keyCode == 53 {
             if model.denying {
@@ -138,7 +143,10 @@ final class InboxPanel: NSObject, NSWindowDelegate {
             }
             return true
         }
-        if event.keyCode == 36, flags.isEmpty { return true }
+        if event.keyCode == 36, flags.isEmpty {
+            if model.denying { sendDeny() }
+            return true
+        }
         if flags == .command, event.keyCode == 36 {
             allow()
             return true
@@ -151,9 +159,14 @@ final class InboxPanel: NSObject, NSWindowDelegate {
             openTab()
             return true
         }
+        if isWriting { return false }
         if event.keyCode == 126 { move(-1); return true }
         if event.keyCode == 125 { move(1); return true }
         return false
+    }
+
+    func select(_ row: InboxRow) {
+        model.selected = row
     }
 
     private func move(_ delta: Int) {
@@ -164,8 +177,9 @@ final class InboxPanel: NSObject, NSWindowDelegate {
         reload()
     }
 
-    private func allow() {
-        guard !allowLock.isLocked(at: Date()), let id = model.selectedHeld else { return }
+    func allow() {
+        // Command+Return while writing a reason must not allow the request.
+        guard !model.denying, !allowLock.isLocked(at: Date()), let id = model.selectedHeld else { return }
         if case .question = requests.request(id)?.content {
             sendAnswer()
             return
@@ -173,7 +187,7 @@ final class InboxPanel: NSObject, NSWindowDelegate {
         finish(requests.answer(id, .allow))
     }
 
-    private func beginDeny() {
+    func beginDeny() {
         guard model.selectedHeld != nil, case .tool = requests.request(model.selectedHeld!)?.content else { return }
         model.denying = true
         model.denyReason = ""
@@ -223,7 +237,10 @@ enum InboxRow: Hashable {
 final class InboxModel: ObservableObject {
     @Published var held: [HeldRequest] = []
     @Published var waiting: [PaneID] = []
-    @Published var selected: InboxRow?
+    @Published var selected: InboxRow? {
+        // A reason is only for the request that it was written about.
+        didSet { if selected != oldValue { denying = false } }
+    }
     @Published var denying = false
     @Published var denyReason = ""
     @Published var notice: String?

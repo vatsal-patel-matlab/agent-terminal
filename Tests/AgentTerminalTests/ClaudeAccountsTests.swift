@@ -8,7 +8,7 @@ import Testing
 final class PracticeHome {
     let path: String
     let accounts: ClaudeAccounts
-    private nonisolated(unsafe) let defaults: UserDefaults
+    nonisolated(unsafe) let defaults: UserDefaults
     private let suite = "test-" + UUID().uuidString
 
     init(shell: String = "/bin/zsh") throws {

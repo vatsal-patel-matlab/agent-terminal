@@ -26,7 +26,7 @@ final class SaveLayoutModel: ObservableObject {
 
 /// Asks for the name of a layout and what each of its terminals runs first.
 struct SaveLayoutForm: View {
-    private static let rowHeight: CGFloat = 62
+    private static let rowHeight: CGFloat = 66
     private static let rowsShown = 5
 
     @ObservedObject var model: SaveLayoutModel
@@ -35,10 +35,9 @@ struct SaveLayoutForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Save Layout")
-                .font(.system(size: 16, weight: .semibold))
+            SheetTitle(symbol: "rectangle.badge.plus", title: "Save Layout")
             TextField("Name, such as Morning", text: $model.name)
-                .textFieldStyle(.roundedBorder)
+                .inputFace()
                 .accessibilityLabel("Name of the layout")
             Text("It keeps the splits, sizes and folders of this tab. Add what each terminal should run when you open it, or leave it empty.")
                 .font(.system(size: 12))
@@ -79,8 +78,8 @@ struct SaveLayoutForm: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             TextField("Start command (optional)", text: row.command)
-                .textFieldStyle(.roundedBorder)
                 .font(.system(size: 12, design: .monospaced))
+                .inputFace(height: 28)
                 .accessibilityLabel("Start command for \(row.wrappedValue.title)")
         }
         .frame(height: Self.rowHeight, alignment: .top)

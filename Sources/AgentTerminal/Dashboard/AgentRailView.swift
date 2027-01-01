@@ -14,15 +14,10 @@ struct AgentRailView: View {
             if !model.limits.isEmpty { AccountLimitsView(accounts: model.limits) }
             if !model.empty {
                 Button(action: actions.newTask) {
-                    HStack {
-                        Text("New agent")
-                        Spacer()
-                        Text("⇧⌘N").foregroundStyle(Color(Theme.mutedText))
-                    }
-                    .frame(maxWidth: .infinity)
+                    ButtonFace(title: "New agent", symbol: "plus", shortcut: "⇧⌘N").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(RailButtonStyle())
-                .padding(8)
+                .buttonStyle(DashboardButtonStyle(kind: .filled, fillsWidth: true))
+                .padding(12)
                 .help("Starts another agent in your project")
             }
         }
@@ -32,7 +27,7 @@ struct AgentRailView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("Agents").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(Theme.text))
+            Text("Agents").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(Theme.text))
             if let news {
                 Text(news).font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color(model.summary.needsYouCount > 0 ? Theme.statusPermission : Theme.mutedText))
@@ -43,7 +38,8 @@ struct AgentRailView: View {
         .lineLimit(1)
         .padding(.leading, 16)
         .padding(.trailing, 10)
-        .padding(.top, 10)
+        .padding(.top, 14)
+        .padding(.bottom, 2)
     }
 
     /// The one thing to know, or nothing.
@@ -83,7 +79,7 @@ struct AgentRailView: View {
     private var list: some View {
         ScrollView {
             // Not lazy: a lazy stack can keep an old row on screen, so a finished agent still looks busy.
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(model.sections) { section in
                     sectionHead(section)
                     ForEach(section.rows) { row in
@@ -105,9 +101,9 @@ struct AgentRailView: View {
             Spacer()
         }
         .font(.system(size: 11, weight: .semibold))
-        .padding(.horizontal, 8)
-        .padding(.top, 14)
-        .padding(.bottom, 5)
+        .padding(.horizontal, 10)
+        .padding(.top, 16)
+        .padding(.bottom, 4)
         .contextMenu {
             if model.grouping != .status {
                 Button("Stop all in this group…") { actions.stopGroup(section.id) }
@@ -117,19 +113,5 @@ struct AgentRailView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// As wide as the rail, with its text at the sides.
-private struct RailButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13))
-            .foregroundStyle(Color(Theme.text))
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(Color.white.opacity(configuration.isPressed ? 0.12 : 0.06))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
-            .contentShape(Rectangle())
     }
 }
