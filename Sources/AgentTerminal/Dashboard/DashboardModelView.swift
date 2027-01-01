@@ -66,7 +66,7 @@ struct DashboardRow: Equatable, Identifiable {
     var isFinished: Bool
     var context: ContextUsage?
 
-    /// A finished agent and a task have nothing that moves.
+    /// The activity of the last minutes. A finished agent and a task have nothing that moves.
     var showsPulse: Bool {
         guard case .status(let status) = mark else { return false }
         return status.isMidTurn || status == .failed

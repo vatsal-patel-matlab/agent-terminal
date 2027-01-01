@@ -8,7 +8,7 @@ struct BranchTrack: View {
     var body: some View {
         HStack(spacing: 7) {
             ForEach(Array(stations.enumerated()), id: \.offset) { index, item in
-                if index > 0 { Text("→").foregroundStyle(Color(Theme.mutedText)) }
+                if index > 0 { Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color(Theme.mutedText)) }
                 HStack(spacing: 4) {
                     if item.isDone {
                         Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold))

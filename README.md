@@ -57,7 +57,9 @@ If you update from an older version, choose **Agent Terminal > Update Claude Con
 
 ## Command palette
 
-Press **⇧⌘P** and type what you want to do, such as `split` or `inbox`. It finds every menu command and every open tab by name, also when you leave letters out. The arrow keys choose, Return runs and Esc closes. What you used last comes first.
+Click **Search** at the top right, or press **⇧⌘P**, and type what you want to do, such as `split` or `inbox`. It finds every menu command and every open tab by name, also when you leave letters out. The arrow keys choose, Return runs and Esc closes. What you used last comes first. Tab switches between everything and only chats.
+
+Press **⌘/** to see every keyboard shortcut on one page, with a search. It is also in **Settings > Keyboard Shortcuts** and in the Help menu.
 
 ## Text size
 

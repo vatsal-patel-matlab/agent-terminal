@@ -9,7 +9,7 @@ struct QueuedMessages: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text(detail.queueNote ?? "Next")
+                Text(detail.queueNote ?? "Sent next, when it is done")
                     .foregroundStyle(Color(detail.queueNote == nil ? Theme.mutedText : Theme.statusPermission))
                 Spacer()
                 if detail.queue.first?.maybeSent == true {
@@ -20,8 +20,9 @@ struct QueuedMessages: View {
                     Button("Resume", action: actions.resumeQueue).buttonStyle(DashboardButtonStyle(kind: .filled))
                 }
             }
-            ForEach(detail.queue) { message in
-                HStack(spacing: 8) {
+            ForEach(Array(detail.queue.enumerated()), id: \.element.id) { index, message in
+                HStack(spacing: 10) {
+                    Text("\(index + 1)").monospacedDigit().foregroundStyle(Color(Theme.mutedText)).accessibilityHidden(true)
                     Text(message.text).foregroundStyle(Color(Theme.text)).lineLimit(1)
                     Spacer(minLength: 0)
                     if message.isSending {
@@ -40,6 +41,9 @@ struct QueuedMessages: View {
             }
         }
         .font(.system(size: 13))
-        .padding(.horizontal, 14)
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .card()
     }
 }

@@ -10,15 +10,11 @@ struct WorktreeCard: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: row.isMain ? "folder" : "arrow.triangle.branch")
-                .font(.system(size: 11))
-                .foregroundStyle(Color(Theme.mutedText))
-                .frame(width: 14)
-                .accessibilityHidden(true)
+        HStack(spacing: 10) {
+            Tile(symbol: row.isMain ? "folder" : "arrow.triangle.branch", tint: isUrgent ? Theme.statusPermission : Theme.mutedText)
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color(Theme.text))
                     .lineLimit(1).truncationMode(.middle)
                 Text(text)
@@ -37,11 +33,12 @@ struct WorktreeCard: View {
             }
             moreMenu
         }
-        .padding(.leading, 12)
+        .padding(.leading, 10)
         .padding(.trailing, 6)
-        .padding(.vertical, 9)
-        .background(isChosen ? Color(Theme.selection) : hovering ? Color(Theme.hover) : .clear)
-        .overlay(alignment: .bottom) { Hairline() }
+        .padding(.vertical, 10)
+        .background(
+            Color(isChosen ? Theme.selection : hovering ? Theme.hover : .clear), in: RoundedRectangle(cornerRadius: Theme.cardRadius)
+        )
         .contentShape(Rectangle())
         .onTapGesture { actions.showChanges(row.id) }
         .onHover { hovering = $0 }

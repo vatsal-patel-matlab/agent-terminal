@@ -45,6 +45,10 @@ struct ConnectView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            SheetTitle(
+                symbol: model.connecting ? "link" : "minus.circle",
+                title: model.connecting ? "Connect Claude Code" : "Disconnect Claude Code"
+            )
             ForEach(model.items) { item in
                 Toggle(isOn: isChosen(item)) { label(of: item) }
                     .toggleStyle(.checkbox)
@@ -53,7 +57,7 @@ struct ConnectView: View {
             if model.isLooking {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Looking for more accounts in your shell…").foregroundStyle(.secondary)
+                    Text("Looking for more accounts in your shell…").foregroundStyle(Color(Theme.mutedText))
                 }
             }
             Text(ClaudeHooks.changeText(connecting: model.connecting)).fontWeight(.medium)
@@ -62,20 +66,26 @@ struct ConnectView: View {
                     .font(.system(size: 11, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
+                    .padding(12)
             }
-            .background(Color(nsColor: .textBackgroundColor))
-            .border(Color(nsColor: .separatorColor))
+            .background(Color(Theme.window), in: RoundedRectangle(cornerRadius: Theme.controlRadius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius).strokeBorder(Color(Theme.hairline)))
             HStack {
+                Button("Cancel", action: onCancel)
+                    .buttonStyle(DashboardButtonStyle(kind: .quiet))
+                    .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
                 Button(model.connecting ? "Connect" : "Disconnect", action: onConfirm)
+                    .buttonStyle(DashboardButtonStyle(kind: .accent))
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.chosen.isEmpty)
             }
         }
-        .padding(20)
-        .frame(width: 640, height: 520)
+        .font(.system(size: 13))
+        .foregroundStyle(Color(Theme.text))
+        .padding(22)
+        .frame(width: 640, height: 560)
+        .background(Color(Theme.raised))
     }
 
     private func label(of item: ConnectItem) -> some View {
@@ -86,7 +96,7 @@ struct ConnectView: View {
                 Text(item.note(connecting: model.connecting))
             }
             .font(.system(size: 11))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color(Theme.mutedText))
         }
         .padding(.leading, 4)
     }

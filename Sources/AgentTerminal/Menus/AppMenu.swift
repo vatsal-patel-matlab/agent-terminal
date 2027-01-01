@@ -135,6 +135,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc func splitDown(_ sender: Any?) { workspace.splitDown() }
     @objc func toggleBrowser(_ sender: Any?) { workspace.toggleBrowser() }
     @objc func showSettings(_ sender: Any?) { workspace.showSettings() }
+    @objc func showShortcuts(_ sender: Any?) { workspace.showShortcuts() }
     @objc func focusLeft(_ sender: Any?) { workspace.moveFocus(direction: .left) }
     @objc func focusRight(_ sender: Any?) { workspace.moveFocus(direction: .right) }
     @objc func focusUp(_ sender: Any?) { workspace.moveFocus(direction: .up) }
@@ -192,6 +193,7 @@ enum AppMenu {
         mainMenu.addItem(makeEditMenu(menuTarget: menuTarget))
         mainMenu.addItem(makeViewMenu(menuTarget: menuTarget))
         mainMenu.addItem(makeWindowMenu())
+        mainMenu.addItem(makeHelpMenu(menuTarget: menuTarget))
 
         NSApp.mainMenu = mainMenu
     }
@@ -301,6 +303,13 @@ enum AppMenu {
         menu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         menu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         return item
+    }
+
+    private static func makeHelpMenu(menuTarget: AppMenuTarget) -> NSMenuItem {
+        let menu = NSMenu(title: "Help")
+        menu.addItem(targetItem(menuTarget, title: "Keyboard Shortcuts", action: #selector(AppMenuTarget.showShortcuts(_:)), key: "/"))
+        NSApp.helpMenu = menu
+        return submenuItem("Help", menu: menu)
     }
 
     static func submenuItem(_ title: String, menu: NSMenu) -> NSMenuItem {

@@ -14,9 +14,13 @@ struct DashboardView: View {
     var body: some View {
         GeometryReader { geo in
             HStack(spacing: 0) {
+                // The list still takes the keys when it is empty and hidden.
                 AgentRailView(model: model, actions: actions)
-                    .frame(width: geo.size.width < DashboardLook.narrowWidth
+                    .frame(width: model.empty ? Theme.paneGap : geo.size.width < DashboardLook.narrowWidth
                         ? DashboardLook.narrowRailWidth : DashboardLook.railWidth)
+                    .opacity(model.empty ? 0 : 1)
+                    .accessibilityHidden(model.empty)
+                    .clipped()
                     .focusable()
                     .hidesFocusRing()
                     .focused($listFocused)

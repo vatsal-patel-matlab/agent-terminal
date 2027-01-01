@@ -5,8 +5,8 @@ import WebKit
 @MainActor
 final class BrowserPageView: NSView {
     static let openOutsideLabel = "Open in Your Normal Browser"
-    private static let barHeight: CGFloat = 32
-    private static let buttonSize: CGFloat = 24
+    private static let barHeight: CGFloat = 40
+    private static let buttonSize: CGFloat = 28
 
     private let webView: WKWebView
     private let address = NSTextField(string: "")
@@ -58,7 +58,7 @@ final class BrowserPageView: NSView {
         address.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let bar = NSStackView(views: buttons + [address, claudeLabel, outside])
         bar.spacing = 4
-        bar.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        bar.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
         for view in [bar, webView, problemLabel] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)

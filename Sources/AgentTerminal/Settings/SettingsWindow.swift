@@ -1,7 +1,32 @@
 import AppKit
 import SwiftUI
 
-/// The one settings window (⌘,).
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general = "General"
+    case agents = "Agents"
+    case browser = "Browser"
+    case shortcuts = "Keyboard Shortcuts"
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .agents: return "person.2"
+        case .browser: return "globe"
+        case .shortcuts: return "keyboard"
+        }
+    }
+}
+
+/// Which page is open, and the shortcuts of the menus at that moment.
+@MainActor
+final class SettingsNavigation: ObservableObject {
+    @Published var page = SettingsPage.general
+    @Published var shortcuts: [ShortcutItem] = []
+}
+
+/// The one settings window (⌘,). Its page with the shortcuts also opens with ⌘/.
 @MainActor
 final class SettingsWindow {
     private let browser: BrowserSettings
@@ -9,6 +34,7 @@ final class SettingsWindow {
     private let tabs: TabSettings
     private let keepAwake: KeepAwake
     private let shortcut: GlobalShortcut
+    private let navigation = SettingsNavigation()
     private var window: NSWindow?
 
     init(
@@ -22,7 +48,10 @@ final class SettingsWindow {
         self.shortcut = shortcut
     }
 
-    func show() {
+    /// Without a page it stays where the user was.
+    func show(_ page: SettingsPage? = nil) {
+        navigation.shortcuts = MenuCommands.shortcuts(in: NSApp.mainMenu) + (shortcut.isOn ? [ShortcutItem.global] : []) + ShortcutItem.others
+        if let page { navigation.page = page }
         let window = window ?? makeWindow()
         self.window = window
         window.makeKeyAndOrderFront(nil)
@@ -30,19 +59,26 @@ final class SettingsWindow {
 
     private func makeWindow() -> NSWindow {
         let view = SettingsView(
-            browser: browser, textSize: textSize, tabs: tabs, keepAwake: keepAwake, shortcut: shortcut
+            navigation: navigation, browser: browser, textSize: textSize, tabs: tabs, keepAwake: keepAwake,
+            shortcut: shortcut
         )
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "Settings"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = Theme.raised
+        window.titlebarAppearsTransparent = true
         window.center()
         return window
     }
 }
 
 struct SettingsView: View {
+    private static let size = CGSize(width: 760, height: 540)
+    private static let sidebarWidth: CGFloat = 220
+
+    @ObservedObject var navigation: SettingsNavigation
     @ObservedObject var browser: BrowserSettings
     let textSize: TextSizeSettings
     @ObservedObject var tabs: TabSettings
@@ -50,35 +86,79 @@ struct SettingsView: View {
     let shortcut: GlobalShortcut
 
     var body: some View {
-        Form {
-            TextSizeSection(textSize: textSize)
-            GlobalShortcutSection(shortcut: shortcut)
-            Section("Browser") {
-                Toggle(isOn: $browser.isOn) {
-                    Text("Show a browser in the app")
-                    Text("Open it with the globe button, ⇧⌘B, or the Browser tab beside Changes. When this is off, use your own browser as before.")
-                }
-                Toggle(isOn: $browser.allowsClaude) {
-                    Text("Let Claude use it")
-                    Text("Claude can open and test pages in it. It can then also see and use every site where you are logged in there. Sessions that are already open learn about it after a restart.")
-                }
-                .disabled(!browser.isOn)
-            }
-            AgentsSection(keepAwake: keepAwake)
-            Section("Tabs") {
-                Toggle(isOn: $tabs.reopens) {
-                    Text("Open my tabs again when the app starts")
-                    Text("With their splits, names and folders. A tab where Claude was open offers to resume the conversation.")
-                }
-                Toggle(isOn: $tabs.resumesClaude) {
-                    Text("Resume Claude chats automatically")
-                    Text("When the app starts, Claude opens again in those tabs by itself. Nothing is sent to it. A tab where you type first is left alone.")
-                }
-                .disabled(!tabs.reopens)
-            }
+        HStack(spacing: 0) {
+            sidebar.frame(width: Self.sidebarWidth)
+            Divider()
+            page.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .formStyle(.grouped)
-        .frame(width: 500)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background(Color(nsColor: Theme.raised))
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 4) {
+            ForEach(SettingsPage.allCases) { page in
+                let isOpen = page == navigation.page
+                Button {
+                    navigation.page = page
+                } label: {
+                    HStack(spacing: 10) {
+                        CommandIcon(symbol: page.symbol, isSelected: isOpen)
+                        Text(page.rawValue).font(.system(size: 13, weight: isOpen ? .medium : .regular))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(Color(nsColor: Theme.text))
+                    .padding(.horizontal, 8)
+                    .frame(height: 38)
+                    .background(Color(nsColor: isOpen ? Theme.selected : .clear), in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOpen ? .isSelected : [])
+            }
+            Spacer()
+        }
+        .padding(12)
+    }
+
+    @ViewBuilder private var page: some View {
+        switch navigation.page {
+        case .general: form { TextSizeSection(textSize: textSize); tabSection }
+        case .agents: form { AgentsSection(keepAwake: keepAwake); GlobalShortcutSection(shortcut: shortcut) }
+        case .browser: form { browserSection }
+        case .shortcuts: ShortcutsView(items: navigation.shortcuts)
+        }
+    }
+
+    private func form<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Form(content: content).formStyle(.grouped).scrollContentBackground(.hidden)
+    }
+
+    private var browserSection: some View {
+        Section("Browser") {
+            Toggle(isOn: $browser.isOn) {
+                Text("Show a browser in the app")
+                Text("Open it with the globe button, ⇧⌘B, or the Browser tab beside Changes. When this is off, use your own browser as before.")
+            }
+            Toggle(isOn: $browser.allowsClaude) {
+                Text("Let Claude use it")
+                Text("Claude can open and test pages in it. It can then also see and use every site where you are logged in there. Sessions that are already open learn about it after a restart.")
+            }
+            .disabled(!browser.isOn)
+        }
+    }
+
+    private var tabSection: some View {
+        Section("Tabs") {
+            Toggle(isOn: $tabs.reopens) {
+                Text("Open my tabs again when the app starts")
+                Text("With their splits, names and folders. A tab where Claude was open offers to resume the conversation.")
+            }
+            Toggle(isOn: $tabs.resumesClaude) {
+                Text("Resume Claude chats automatically")
+                Text("When the app starts, Claude opens again in those tabs by itself. Nothing is sent to it. A tab where you type first is left alone.")
+            }
+            .disabled(!tabs.reopens)
+        }
     }
 }

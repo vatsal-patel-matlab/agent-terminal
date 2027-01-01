@@ -31,8 +31,7 @@ struct SendToSeveralForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Send to Several Agents")
-                .font(.system(size: 16, weight: .semibold))
+            SheetTitle(symbol: "paperplane", title: "Send to Several Agents")
             PromptField(text: $text, takesFocus: true, onSubmit: send, onEscape: onCancel)
             ScrollView {
                 VStack(spacing: 0) {

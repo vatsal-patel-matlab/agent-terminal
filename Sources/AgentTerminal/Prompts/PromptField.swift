@@ -15,8 +15,8 @@ struct PromptField: View {
             text: $text, label: "Prompt", focusRequests: focusRequests, onSubmit: onSubmit, onEscape: onEscape
         )
         .frame(height: Self.height)
-        .background(Color(nsColor: Theme.field))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .background(Color(Theme.window), in: RoundedRectangle(cornerRadius: Theme.controlRadius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius).strokeBorder(Color(Theme.hairline)))
         .onAppear { if takesFocus { focusRequests += 1 } }
     }
 }

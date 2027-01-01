@@ -82,17 +82,20 @@ private struct WorktreeList: View {
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
                     ForEach(model.rows) { row in
                         WorktreeCard(row: row, isChosen: isFocused && row.id == model.chosen, actions: model.actions)
                             .id(row.id)
                     }
                     if model.rows.count == 1 { explanation }
                     if model.rows.isEmpty { note("Open a tab in a Git folder to see its worktrees.") }
-                    Button("New agent  ⇧⌘N", action: model.actions.newTask)
-                        .buttonStyle(DashboardButtonStyle(kind: .filled))
-                        .padding(12)
+                    Button(action: model.actions.newTask) {
+                        ButtonFace(title: "New agent", symbol: "plus", shortcut: "⇧⌘N").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(DashboardButtonStyle(kind: .filled, fillsWidth: true))
+                    .padding(.top, 8)
                 }
+                .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .onChange(of: model.chosen) { id in if let id { scroll.scrollTo(id) } }
@@ -120,7 +123,7 @@ private struct WorktreeList: View {
             .lineSpacing(3)
             .foregroundStyle(Color(Theme.mutedText))
             .fixedSize(horizontal: false, vertical: true)
-            .padding([.horizontal, .top], 12)
+            .padding(10)
     }
 
     private var chosenRow: WorktreeRowModel? { model.rows.first { $0.id == model.chosen } }

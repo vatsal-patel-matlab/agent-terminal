@@ -19,10 +19,12 @@ enum Theme {
     static let selected = NSColor.white.withAlphaComponent(0.08)
     static let selectedTab = NSColor.white.withAlphaComponent(0.12)
     static let raised = rgb(0x1E1E21)
+    static let key = NSColor.white.withAlphaComponent(0.07)
     static let activityRun = rgb(0x5CBFD0)
 
     static let paneRadius: CGFloat = 8
     static let controlRadius: CGFloat = 6
+    static let cardRadius: CGFloat = 10
     static let paneGap: CGFloat = 8
 
     /// Black, red, green, yellow, blue, magenta, cyan, white, then the bright versions.

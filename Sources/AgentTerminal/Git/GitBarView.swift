@@ -40,7 +40,7 @@ final class GitBarView: NSView {
         warningLabel.textColor = Theme.statusPermission
         warningLabel.lineBreakMode = .byTruncatingTail
         contextLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        [reviewButton, newTaskButton].forEach(Self.styleInline)
+        [reviewButton, newTaskButton].forEach { $0.styleAsBarLink() }
         reviewButton.target = self
         reviewButton.action = #selector(pressReview)
         reviewButton.setAccessibilityLabel("Changes")
@@ -167,12 +167,5 @@ final class GitBarView: NSView {
 
     private func width(of text: String) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)]).width
-    }
-
-    private static func styleInline(_ button: NSButton) {
-        button.bezelStyle = .inline
-        button.isBordered = false
-        button.font = .systemFont(ofSize: 11, weight: .medium)
-        button.contentTintColor = Theme.accentText
     }
 }

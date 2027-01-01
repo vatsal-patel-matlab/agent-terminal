@@ -29,6 +29,7 @@ protocol TabStripViewDelegate: AnyObject {
     func tabStripViewDidRequestNewTab(_ view: TabStripView)
     func tabStripViewDidRequestSplitRight(_ view: TabStripView)
     func tabStripViewDidRequestSplitDown(_ view: TabStripView)
+    func tabStripViewDidRequestSearch(_ view: TabStripView)
     func tabStripViewDidRequestBrowser(_ view: TabStripView)
     func tabStripViewDidRequestAgents(_ view: TabStripView)
     func tabStripView(_ view: TabStripView, didRequestGoal paneID: PaneID)
@@ -48,6 +49,8 @@ final class TabStripView: NSView {
         static let itemHeight: CGFloat = 28
         static let minTabWidth: CGFloat = 110
         static let maxTabWidth: CGFloat = 160
+        /// In a narrower window the tabs need the room more.
+        static let widthForSearchText: CGFloat = 1000
     }
 
     weak var delegate: TabStripViewDelegate?
@@ -77,6 +80,8 @@ final class TabStripView: NSView {
         guard let self else { return }
         delegate?.tabStripViewDidRequestSplitDown(self)
     }
+
+    let searchButton = SearchButton()
 
     private lazy var browserButton = StripIconButton(symbol: "globe", label: "Browser (⇧⌘B)") { [weak self] in
         guard let self else { return }
@@ -109,7 +114,11 @@ final class TabStripView: NSView {
         agentsButton.action = #selector(agentsClicked)
         agentsSeparator.wantsLayer = true
         agentsSeparator.layer?.backgroundColor = Theme.hairline.cgColor
-        [scrollView, newTabButton, browserButton, splitRightButton, splitDownButton, gapMarker, agentsButton, agentsSeparator, updateButton]
+        searchButton.onPress = { [weak self] in
+            guard let self else { return }
+            delegate?.tabStripViewDidRequestSearch(self)
+        }
+        [scrollView, newTabButton, searchButton, browserButton, splitRightButton, splitDownButton, gapMarker, agentsButton, agentsSeparator, updateButton]
             .forEach(addSubview)
     }
 
@@ -248,13 +257,17 @@ final class TabStripView: NSView {
         splitRightButton.frame = splitDownButton.frame.offsetBy(dx: -(size + Metrics.gap), dy: 0)
         browserButton.frame = splitRightButton.frame.offsetBy(dx: -(size + Metrics.gap), dy: 0)
 
+        let searchRight = (showsBrowser ? browserButton : splitRightButton).frame.minX - Metrics.gap
+        searchButton.isWide = bounds.width >= Metrics.widthForSearchText
+        searchButton.frame = NSRect(x: searchRight - searchButton.width, y: y, width: searchButton.width, height: size)
+
         let newTabSpace = size + Metrics.gap * 3
         let leading = isFullScreen ? Metrics.margin : Metrics.windowButtons
         let agentsWidth: CGFloat = 92
         agentsButton.frame = NSRect(x: leading, y: y, width: agentsWidth, height: size)
         agentsSeparator.frame = NSRect(x: agentsButton.frame.maxX + 6, y: y + 6, width: 1, height: 16)
         let tabsLeading = agentsSeparator.frame.maxX + 6
-        let available = max(0, (showsBrowser ? browserButton : splitRightButton).frame.minX - tabsLeading - newTabSpace)
+        let available = max(0, searchButton.frame.minX - tabsLeading - newTabSpace)
         let count = CGFloat(max(tabButtons.count, 1))
         tabWidth = min(Metrics.maxTabWidth, max(Metrics.minTabWidth, (available / count).rounded(.down)))
         let contentWidth = tabWidth * CGFloat(tabButtons.count)

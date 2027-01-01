@@ -13,6 +13,7 @@ enum MenuCommands {
     private static let keywords: [Selector: [String]] = [
         #selector(AppMenuTarget.showSettings(_:)): ["Preferences", "Browser", "Let Claude use it", "Terminal Text Size", "Font", "Open my tabs again", "Resume Claude chats automatically", "Keep the Mac awake"],
         #selector(AppMenuTarget.searchChats(_:)): ["Find Old Conversation", "History"],
+        #selector(AppMenuTarget.showShortcuts(_:)): ["Hotkeys", "Help", "Cheat Sheet"],
         #selector(AppMenuTarget.makeTextBigger(_:)): ["Font", "Zoom In"],
         #selector(AppMenuTarget.makeTextSmaller(_:)): ["Font", "Zoom Out"],
         #selector(AppMenuTarget.makeTextNormal(_:)): ["Font", "Reset Zoom"],
@@ -24,11 +25,29 @@ enum MenuCommands {
         menu.delegate?.menuNeedsUpdate?(menu)
         // Runs validateMenuItem, which also sets some titles.
         menu.update()
-        return menu.items.filter { !$0.isHidden && !$0.isSeparatorItem }.flatMap { item -> [PaletteEntry] in
+        return shownItems(of: menu).flatMap { item -> [PaletteEntry] in
             if let submenu = item.submenu {
                 return entries(in: submenu, path: path + [submenu.title.isEmpty ? item.title : submenu.title])
             }
             return entry(for: item, path: path).map { [$0] } ?? []
+        }
+    }
+
+    /// Without the second version that macOS adds to some items for the Option key.
+    private static func shownItems(of menu: NSMenu) -> [NSMenuItem] {
+        menu.items.filter { !$0.isHidden && !$0.isSeparatorItem && !$0.isAlternate }
+    }
+
+    /// Every shortcut of the menus, also of commands that cannot be used right now.
+    static func shortcuts(in menu: NSMenu?) -> [ShortcutItem] {
+        guard let menu else { return [] }
+        menu.update()
+        return shownItems(of: menu).flatMap { item -> [ShortcutItem] in
+            if let submenu = item.submenu { return shortcuts(in: submenu) }
+            guard let action = item.action, action != #selector(AppMenuTarget.selectTab(_:)),
+                  let keys = MenuShortcut.text(of: item)
+            else { return [] }
+            return [ShortcutItem(title: item.title, keys: keys, look: .of(action, menu: menu.title))]
         }
     }
 
@@ -39,7 +58,7 @@ enum MenuCommands {
             item: PaletteItem(
                 key: "\(place) › \(item.title)", title: item.title, path: place, keywords: keywords[action] ?? []
             ),
-            shortcut: MenuShortcut.text(of: item),
+            shortcut: MenuShortcut.text(of: item), look: .of(action, menu: path.first),
             run: {
                 if !NSApp.sendAction(action, to: item.target, from: item) {
                     Log.app.error("palette command not run action=\(action.description, privacy: .public) reason=nobody takes it")

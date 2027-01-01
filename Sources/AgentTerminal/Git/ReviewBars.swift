@@ -127,15 +127,14 @@ struct ReviewFooterBar: View {
 
     private var hint: some View {
         HStack(spacing: 14) {
-            Text("↩ comment for Claude")
-            if model.scope.hunkAction != nil { Text(model.scope.hunkAction == "Stage block" ? "S stage block" : "S unstage block") }
+            KeyHint("↩", "Comment for Claude")
+            if model.scope.hunkAction != nil { KeyHint("S", model.scope.hunkAction == "Stage block" ? "Stage block" : "Unstage block") }
             if model.scope.file == nil {
-                Text("[ ] other file")
-                Text("← → fold")
+                KeyHint("[ ]", "Other file")
+                KeyHint("← →", "Fold")
             }
             Spacer(minLength: 0)
         }
-        .font(.system(size: 11)).lineLimit(1)
     }
 
     private var comments: some View {
