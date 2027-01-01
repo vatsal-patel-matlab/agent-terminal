@@ -29,18 +29,20 @@ public struct PrivateFile: Sendable {
                 at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: Self.folderMode]
             )
         }
-        let temp = folder.appendingPathComponent("\(url.lastPathComponent).writing")
+        // A settings file is often a link into a folder of dotfiles. The link stays.
+        let target = url.resolvingSymlinksInPath()
+        let temp = target.deletingLastPathComponent().appendingPathComponent("\(target.lastPathComponent).writing")
         if files.fileExists(atPath: temp.path) {
             try files.removeItem(at: temp)
         }
         try data.write(to: temp, options: [])
         try files.setAttributes([.posixPermissions: Self.fileMode], ofItemAtPath: temp.path)
-        if files.fileExists(atPath: url.path) {
-            _ = try files.replaceItemAt(url, withItemAt: temp)
+        if files.fileExists(atPath: target.path) {
+            _ = try files.replaceItemAt(target, withItemAt: temp)
         } else {
-            try files.moveItem(at: temp, to: url)
+            try files.moveItem(at: temp, to: target)
         }
-        try files.setAttributes([.posixPermissions: Self.fileMode], ofItemAtPath: url.path)
+        try files.setAttributes([.posixPermissions: Self.fileMode], ofItemAtPath: target.path)
     }
 
     private struct Versioned<Content: Codable>: Codable {

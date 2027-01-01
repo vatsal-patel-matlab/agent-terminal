@@ -26,6 +26,14 @@ final class PracticeHome {
         try? FileManager.default.removeItem(atPath: path)
     }
 
+    /// A workspace that touches nothing of the user.
+    static func workspace(store: AgentStore? = nil, settings: SettingsStore? = nil) throws -> WorkspaceController {
+        let home = try PracticeHome()
+        return WorkspaceController(
+            store: store ?? AgentStore(), socketPath: nil, accounts: home.accounts, browserSettings: home.browserSettings, settings: settings
+        )
+    }
+
     @MainActor var browserSettings: BrowserSettings { BrowserSettings(defaults: defaults) }
 
     /// The same user after the app was opened again.

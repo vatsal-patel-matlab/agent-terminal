@@ -16,6 +16,13 @@ public enum PaneTreeNode: Equatable, Sendable {
         }
     }
 
+    public var panes: [PaneID] {
+        switch self {
+        case .leaf(let id): return [id]
+        case .branch(_, _, let first, let second): return first.panes + second.panes
+        }
+    }
+
     /// Same panes in the same arrangement. Divider positions do not matter.
     public func hasSameShape(as other: PaneTreeNode) -> Bool {
         switch (self, other) {
@@ -69,21 +76,9 @@ public struct PaneTree: Equatable, Sendable {
         focusedPaneID = root.firstPane
     }
 
-    public func paneIDs() -> [PaneID] {
-        var ids: [PaneID] = []
-        collectPaneIDs(node: root, into: &ids)
-        return ids
-    }
+    public func paneIDs() -> [PaneID] { root.panes }
 
-    private func collectPaneIDs(node: PaneTreeNode, into ids: inout [PaneID]) {
-        switch node {
-        case .leaf(let id):
-            ids.append(id)
-        case .branch(_, _, let first, let second):
-            collectPaneIDs(node: first, into: &ids)
-            collectPaneIDs(node: second, into: &ids)
-        }
-    }
+    public var paneCount: Int { root.panes.count }
 
     public mutating func setFocus(_ paneID: PaneID) -> Bool {
         guard contains(paneID: paneID) else { return false }

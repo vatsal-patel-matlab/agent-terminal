@@ -6,8 +6,8 @@ struct PulseView: View {
     static let slotCount = 40
     static let gap: CGFloat = 1.5
     static let height: CGFloat = 18
-    static let dim = Theme.rgb(0x48484E)
-    static let read = Theme.rgb(0x77777E)
+    static var dim: NSColor { Theme.ink.withAlphaComponent(0.22) }
+    static var read: NSColor { Theme.ink.withAlphaComponent(0.42) }
 
     let slots: [PulseSlot]
     var live = false
@@ -15,7 +15,7 @@ struct PulseView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        SwiftUI.TimelineView(.animation(minimumInterval: 1 / 20, paused: !live || reduceMotion)) { timeline in
+        SwiftUI.TimelineView(.animation(minimumInterval: 1 / 20, paused: !live || reduceMotion || !Motion.isAllowed)) { timeline in
             Canvas { context, size in
                 draw(in: &context, size: size, date: timeline.date)
             }
@@ -61,7 +61,7 @@ struct PulseView: View {
     }
 
     private func newestOpacity(at date: Date) -> Double {
-        guard live, !reduceMotion else { return 1 }
+        guard live, !reduceMotion, Motion.isAllowed else { return 1 }
         let cycle = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
         let wave = 0.5 - 0.5 * cos(cycle * 2 * Double.pi)
         return 1 - 0.65 * wave

@@ -2,7 +2,7 @@ import AppKit
 
 /// A slim bar under a terminal: one line of text, and buttons on the right.
 @MainActor
-class PaneNoticeBar: NSView {
+class PaneNoticeBar: NSView, Themed {
     static let height: CGFloat = 28
 
     let label: NSTextField
@@ -13,13 +13,18 @@ class PaneNoticeBar: NSView {
         self.buttons = buttons
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = Theme.hover.cgColor
         label.font = .systemFont(ofSize: 11)
-        label.textColor = Theme.text
         label.lineBreakMode = .byTruncatingTail
         buttons.forEach { $0.styleAsBarLink() }
         addSubview(label)
         buttons.forEach(addSubview)
+        applyTheme()
+    }
+
+    func applyTheme() {
+        layer?.backgroundColor = Theme.hover.cgColor
+        label.textColor = Theme.text
+        buttons.forEach { $0.contentTintColor = Theme.accentText }
     }
 
     @available(*, unavailable)
@@ -49,15 +54,18 @@ final class ResumeBarView: PaneNoticeBar {
 
     init() {
         super.init(text: "Claude was open in this tab.", buttons: [resume, dismiss])
-        dismiss.contentTintColor = Theme.mutedText
         for button in [resume, dismiss] {
             button.target = self
             button.action = #selector(press(_:))
         }
-        resume.toolTip = "Resume Claude (⌥⌘C)"
         resume.setAccessibilityLabel("Resume the Claude conversation of this tab")
         dismiss.setAccessibilityLabel("Dismiss the offer to resume Claude")
         setAccessibilityLabel("Resume Claude")
+    }
+
+    override func applyTheme() {
+        super.applyTheme()
+        dismiss.contentTintColor = Theme.mutedText
     }
 
     @objc private func press(_ sender: NSButton) { onAnswer?(sender === resume) }

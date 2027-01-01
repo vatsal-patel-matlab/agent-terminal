@@ -186,7 +186,7 @@ final class DashboardController {
     private func showTerminal() {
         guard workspace.dashboardVisible else { return }
         let session = model.shownPage == .conversation ? selectedPane().flatMap { workspace.sessions[$0] } : nil
-        terminalBox.take(session?.terminalView)
+        terminalBox.take(session?.view)
         guard session?.paneID != shownTerminal else { return }
         shownTerminal = session?.paneID
         workspace.noteLookedAt()

@@ -24,10 +24,11 @@ struct PracticeMenus {
             workspace: workspace, claudeConnection: ClaudeConnection(accounts: home.accounts),
             inbox: InboxPanel(requests: requests, store: store, placeOf: { _ in "" }, folderOf: { _ in "" }, onOpen: { _ in }),
             updatePopover: UpdatePopover(updates: updates, button: UpdateButton(), workingAgents: { 0 }),
-            palette: CommandPalette(workspace: workspace, defaults: home.defaults)
+            palette: CommandPalette(workspace: workspace, defaults: home.defaults),
+            history: AlertHistoryWindow(store: AlertHistoryStore(), isOpen: { _ in false }, onOpen: { _ in })
         )
         _ = NSApplication.shared
-        AppMenu.install(menuTarget: target)
+        AppMenu.install(menuTarget: target, shortcuts: workspace.settings.shortcuts)
     }
 
     static func items(in menu: NSMenu?) -> [NSMenuItem] {
@@ -58,11 +59,22 @@ struct CommandLookTests {
     @Test func noShortcutIsUsedTwiceAndAllAreOnThePage() throws {
         _ = try PracticeMenus()
         let shown = MenuCommands.shortcuts(in: NSApp.mainMenu)
-        let keys = shown.map(\.keys)
+        let keys = shown.map(\.keys).filter { !$0.isEmpty }
         #expect(Set(keys).count == keys.count)
         #expect(keys.contains("⇧⌘P") && keys.contains("⌘/") && keys.contains("⌥⌘←"))
         // Not usable right now, but still a shortcut to learn.
         #expect(keys.contains("⇧⌘T"))
+    }
+
+    @Test func everyActionIsInTheMenusAndChangedKeysReachThem() throws {
+        let menus = try PracticeMenus()
+        let actions = MenuCommands.shortcuts(in: NSApp.mainMenu).compactMap(\.action)
+        #expect(Set(actions) == Set(AppAction.allCases))
+        #expect(actions.count == AppAction.allCases.count)
+        AppMenu.install(menuTarget: menus.target, shortcuts: ShortcutRules(changed: ["inbox": "cmd+j", "agents": ""]))
+        let changed = MenuCommands.shortcuts(in: NSApp.mainMenu)
+        #expect(changed.first { $0.action == .inbox }?.keys == "⌘J")
+        #expect(changed.first { $0.action == .agents }?.keys == "")
     }
 
     @Test func aShortcutIsCutIntoKeys() {

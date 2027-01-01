@@ -19,7 +19,9 @@ final class WorkspaceController: NSObject {
     var onPaneClosed: ((PaneID) -> Void)?
     let store: AgentStore
     let socketPath: String?
+    let settings: SettingsStore
     private(set) lazy var queue = QueueController(workspace: self)
+    private(set) lazy var appearance = AppearanceController(settings: settings)
     var expandedQueues: Set<PaneID> = []
     var composerPane: PaneID?
     var composerDrafts: [PaneID: String] = [:]
@@ -28,6 +30,11 @@ final class WorkspaceController: NSObject {
     let tabStrip = TabStripView()
     let paneLayout = PaneLayoutView()
     private(set) lazy var gitPanel = GitPanelView(review: review.panel)
+    let sidebar = SidebarView()
+    var sidebarWidthConstraint: NSLayoutConstraint?
+    var paneLayoutLeading: NSLayoutConstraint?
+    /// Only while its edge is dragged. After that the width is in the settings.
+    var sidebarDragWidth: Double?
     weak var window: NSWindow?
     var gitMonitor: RepositoryMonitor?
     var showGitBar = true
@@ -65,6 +72,12 @@ final class WorkspaceController: NSObject {
     /// The Agents page is in front of the tabs. It shows the terminal of the chosen agent.
     var dashboardVisible = false
     var dashboardReturnPane: PaneID?
+    /// Shows one pane of a tab. The others run on.
+    var isFocusMode = false
+    var zen = ZenMode()
+    /// Set when zen mode began on the Agents page.
+    var zenReturn: ZenReturn?
+    let zenNotice = ZenNoticeButton()
     /// Last Stop message of each pane, kept until the next one or until the pane closes.
     var lastMessages: [PaneID: String] = [:]
     var usage = UsageBoard()
@@ -85,6 +98,8 @@ final class WorkspaceController: NSObject {
     var paneLayoutTrailing: NSLayoutConstraint?
     var gitPanelWidthConstraint: NSLayoutConstraint?
     var gitPanelFillConstraint: NSLayoutConstraint?
+    var tabStripHeight: NSLayoutConstraint?
+    var gitPanelGaps: [NSLayoutConstraint] = []
     static let gitPanelWidthKey = "gitPanelWidth"
     static let gitPanelMinWidth: CGFloat = 340
 
@@ -92,12 +107,18 @@ final class WorkspaceController: NSObject {
         FileManager.default.homeDirectoryForCurrentUser.path
     }
 
-    init(store: AgentStore, socketPath: String?, accounts: ClaudeAccounts, browserSettings: BrowserSettings) {
+    /// Without settings of its own, as in tests, it uses the defaults and saves nothing.
+    init(
+        store: AgentStore, socketPath: String?, accounts: ClaudeAccounts, browserSettings: BrowserSettings,
+        settings: SettingsStore? = nil
+    ) {
         self.browserSettings = browserSettings
         self.store = store
         self.accounts = accounts
         self.socketPath = socketPath
+        self.settings = settings ?? SettingsStore()
         super.init()
+        self.settings.observe { [weak self] old, new in self?.settingsChanged(from: old, to: new) }
         tabStrip.delegate = self
         paneLayout.delegate = self
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -114,6 +135,9 @@ final class WorkspaceController: NSObject {
     func attach(to window: NSWindow) {
         guard self.window == nil, let content = window.contentView else { return }
         self.window = window
+        appearance.attach(to: window) { [weak self] in self?.applyAppearance() }
+        Motion.isWanted = settings.settings.animates
+        applyAppearance()
         tabStrip.translatesAutoresizingMaskIntoConstraints = false
         paneLayout.translatesAutoresizingMaskIntoConstraints = false
         gitPanel.translatesAutoresizingMaskIntoConstraints = false
@@ -126,14 +150,15 @@ final class WorkspaceController: NSObject {
             tabStrip.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             tabStrip.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             tabStrip.topAnchor.constraint(equalTo: content.topAnchor),
-            tabStrip.heightAnchor.constraint(equalToConstant: TabStripView.height),
-            paneLayout.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             paneLayout.topAnchor.constraint(equalTo: tabStrip.bottomAnchor),
             paneLayout.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            gitPanel.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Theme.paneGap),
             gitPanel.topAnchor.constraint(equalTo: tabStrip.bottomAnchor),
-            gitPanel.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -Theme.paneGap),
         ])
+        gitPanelGaps = [
+            content.trailingAnchor.constraint(equalTo: gitPanel.trailingAnchor),
+            content.bottomAnchor.constraint(equalTo: gitPanel.bottomAnchor),
+        ]
+        NSLayoutConstraint.activate(gitPanelGaps)
         paneLayoutTrailing = paneLayout.trailingAnchor.constraint(equalTo: content.trailingAnchor)
         paneLayoutTrailing?.isActive = true
         gitPanelWidthConstraint = gitPanel.widthAnchor.constraint(equalToConstant: gitPanelWidth)
@@ -141,6 +166,10 @@ final class WorkspaceController: NSObject {
         gitPanelFillConstraint = gitPanel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Theme.paneGap)
         connectGitPanel()
         connectBrowser()
+        attachSidebar(to: content)
+        applyDensity()
+        showShortcutKeys()
+        connectZenMode(to: window, content: content)
     }
 
     /// Opens the tabs of the last time, or else a first tab. Each folder that the app was started with gets a tab too.
@@ -161,22 +190,23 @@ final class WorkspaceController: NSObject {
     }
 
     func refreshUI() {
-        let visible = model.selectedGroup.paneIDs()
+        let stage = stage
         tabStrip.reload(groups: model.shownGroups(hiding: panesInAgentList).map { group in
             group.map { pane in
                 TabItem(
                     paneID: pane,
                     title: model.title(of: pane),
                     isFocused: !dashboardVisible && pane == model.focusedPane,
-                    isVisible: !dashboardVisible && visible.contains(pane),
+                    isVisible: !dashboardVisible && stage.panes.contains(pane),
                     status: store.status(of: pane),
                     queueCount: queue.queue(of: pane).items.count,
                     queuePaused: queue.queue(of: pane).isPaused
                 )
             }
         }, agentsSelected: dashboardVisible)
-        paneLayout.isHidden = dashboardVisible
-        let rebuilt = dashboardVisible ? false : paneLayout.show(model.selectedGroup)
+        paneLayout.isHidden = hidesPanes
+        let rebuilt = dashboardVisible
+            ? false : paneLayout.show(stage, focused: model.focusedPane, animated: Motion.isAllowed)
         window?.title = dashboardVisible ? "Agents" : model.title(of: model.focusedPane)
         // The page may have had this terminal, and then it lost the keyboard.
         if dashboardVisible { keyboardPane = nil }
@@ -184,6 +214,8 @@ final class WorkspaceController: NSObject {
             keyboardPane = model.focusedPane
             focusedSession()?.focus()
         }
+        refreshSidebar()
+        refreshZenNotice()
     }
 
     // MARK: Tabs and splits
@@ -259,6 +291,7 @@ final class WorkspaceController: NSObject {
     }
 
     func toggleDashboard() {
+        leaveZenMode()
         if dashboardVisible {
             dashboardVisible = false
             if let pane = dashboardReturnPane, sessions[pane] != nil {
@@ -274,6 +307,7 @@ final class WorkspaceController: NSObject {
     }
 
     func showDashboard() {
+        leaveZenMode()
         if !dashboardVisible {
             dashboardReturnPane = model.focusedPane
             dashboardVisible = true
@@ -320,7 +354,7 @@ final class WorkspaceController: NSObject {
     }
 
     private var panesInFront: [PaneID] {
-        dashboardVisible ? [dashboard?.shownTerminal].compactMap { $0 } : model.selectedGroup.paneIDs()
+        dashboardVisible ? [dashboard?.shownTerminal].compactMap { $0 } : stage.panes
     }
 
     private var isWindowSeen: Bool {
@@ -360,6 +394,7 @@ final class WorkspaceController: NSObject {
             dashboard?.moveFocus(direction)
             return
         }
+        if moveFocusThroughSidebar(direction) { return }
         model.moveFocus(direction: direction)
         refreshAfterUserFocus()
     }

@@ -3,26 +3,28 @@ import SwiftUI
 
 /// The search field, the list and the line with the keys.
 @MainActor
-final class PaletteContentView: NSView {
+final class PaletteContentView: NSView, Themed {
     private static let headerHeight: CGFloat = 60
     private static let footerHeight: CGFloat = 40
+
+    private let field: NSTextField
+    private let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil) ?? NSImage())
+    private let lines = [PaletteContentView.line(), PaletteContentView.line()]
 
     init(
         field: NSTextField, model: PaletteModel, onRun: @escaping (PaletteEntry) -> Void,
         onMode: @escaping (PaletteMode) -> Void, onShortcuts: @escaping () -> Void
     ) {
+        self.field = field
         super.init(frame: .zero)
         Self.setUp(field)
-        let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 17, weight: .medium)
-        icon.contentTintColor = Theme.mutedText
         let mode = Self.hosting(PaletteModePicker(model: model, onPick: onMode))
         let list = Self.hosting(PaletteListView(model: model, onRun: onRun))
         let footer = Self.hosting(PaletteFooter(model: model, onShortcuts: onShortcuts))
         // Otherwise a long list would make the window grow.
         list.sizingOptions = []
         footer.sizingOptions = []
-        let lines = [Self.line(), Self.line()]
         for view in [icon, field, mode, lines[0], list, lines[1], footer] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
@@ -48,6 +50,13 @@ final class PaletteContentView: NSView {
             view.leadingAnchor.constraint(equalTo: leadingAnchor).isActive = true
             view.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
         }
+        applyTheme()
+    }
+
+    func applyTheme() {
+        icon.contentTintColor = Theme.mutedText
+        field.textColor = Theme.text
+        lines.forEach { $0.layer?.backgroundColor = Theme.hairline.cgColor }
     }
 
     @available(*, unavailable)
@@ -57,7 +66,6 @@ final class PaletteContentView: NSView {
 
     private static func setUp(_ field: NSTextField) {
         field.font = .systemFont(ofSize: 18)
-        field.textColor = Theme.text
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -72,7 +80,6 @@ final class PaletteContentView: NSView {
     private static func line() -> NSView {
         let line = NSView()
         line.wantsLayer = true
-        line.layer?.backgroundColor = Theme.hairline.cgColor
         line.heightAnchor.constraint(equalToConstant: 1).isActive = true
         return line
     }

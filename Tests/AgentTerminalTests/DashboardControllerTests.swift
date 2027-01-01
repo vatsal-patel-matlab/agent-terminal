@@ -162,7 +162,7 @@ private final class Practice {
     let session = TerminalPaneSession(paneID: pane, startDirectory: "/tmp", socketPath: nil)
     practice.workspace.sessions[pane] = session
     practice.dashboard.reload()
-    #expect(session.terminalView.superview === practice.dashboard.terminalBox)
+    #expect(session.view.superview === practice.dashboard.terminalBox)
     #expect(practice.workspace.isInFront(pane))
 
     // A click in it stays on the page.
@@ -173,7 +173,7 @@ private final class Practice {
     practice.workspace.model.addTab(pane)
     practice.workspace.dashboardVisible = false
     practice.workspace.refreshUI()
-    #expect(session.terminalView.superview === practice.workspace.paneLayout.chrome(of: pane)?.contentView)
+    #expect(session.view.superview === practice.workspace.paneLayout.chrome(of: pane)?.contentView)
 }
 
 @MainActor

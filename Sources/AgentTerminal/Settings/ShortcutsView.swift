@@ -5,6 +5,8 @@ struct ShortcutItem {
     let title: String
     let keys: String
     let look: CommandLook
+    /// Nil when its keys are fixed.
+    var action: AppAction?
 
     @MainActor static let global = ShortcutItem(title: GlobalShortcut.title, keys: GlobalShortcut.keys, look: .init("bell", .agents))
 
@@ -25,19 +27,43 @@ struct ShortcutItem {
     ]
 }
 
-/// Every shortcut in one place, read from the menus.
+/// Every shortcut in one place, read from the menus. Click the keys of a command, then press new ones.
 struct ShortcutsView: View {
     let items: [ShortcutItem]
+    @ObservedObject var settings: SettingsStore
+    @StateObject private var recorder: ShortcutRecorder
     @State private var query = ""
+    @State private var asksResetAll = false
+
+    init(items: [ShortcutItem], settings: SettingsStore) {
+        self.items = items
+        self.settings = settings
+        _recorder = StateObject(wrappedValue: ShortcutRecorder(settings: settings))
+    }
+
+    /// The menu is only read when the page opens, and the keys can change here.
+    private func keys(of item: ShortcutItem) -> String {
+        item.action.map { settings.shortcuts.shortcut(for: $0)?.symbols ?? "" } ?? item.keys
+    }
 
     private var found: [ShortcutItem] {
-        let searchable = items.map { PaletteItem(key: $0.title, title: $0.title, path: $0.look.group?.rawValue ?? "", keywords: [$0.keys]) }
+        let searchable = items.map { PaletteItem(key: $0.title, title: $0.title, path: $0.look.group?.rawValue ?? "", keywords: [keys(of: $0)]) }
         return PaletteSearch.ranked(searchable, query: query, recent: []).map { items[$0] }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            searchField.padding(.horizontal, 20).padding(.vertical, 16)
+            HStack {
+                searchField
+                Button("Reset All…") { asksResetAll = true }
+                    .buttonStyle(DashboardButtonStyle(kind: .filled))
+                    .disabled(settings.settings.shortcuts.isEmpty)
+            }
+            .padding(.horizontal, 20).padding(.top, 16)
+            Text("Click the keys of a command, then press new ones. Esc cancels and ⌫ removes them.")
+                .font(.system(size: 11)).foregroundStyle(Color(nsColor: Theme.mutedText))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.vertical, 10)
             if found.isEmpty {
                 Text("No shortcut found.")
                     .foregroundStyle(Color(nsColor: Theme.mutedText))
@@ -52,6 +78,24 @@ struct ShortcutsView: View {
                 }
             }
         }
+        .onDisappear { recorder.stop() }
+        .onChange(of: query) { _ in recorder.stop() }
+        .alert("Reset all shortcuts?", isPresented: $asksResetAll) {
+            Button("Reset All", role: .destructive, action: recorder.resetAll)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every command gets its original keys again.")
+        }
+        .alert("Move these keys?", isPresented: showsClash, presenting: recorder.clash) { clash in
+            Button("Move") { recorder.settle(clash) }
+            Button("Cancel", role: .cancel) {}
+        } message: { clash in
+            Text("\(clash.shortcut.symbols) belongs to \"\(clash.owner.title)\". If \"\(clash.action.title)\" gets it, \"\(clash.owner.title)\" has no keys.")
+        }
+    }
+
+    private var showsClash: Binding<Bool> {
+        Binding(get: { recorder.clash != nil }, set: { if !$0 { recorder.clash = nil } })
     }
 
     private var searchField: some View {
@@ -92,10 +136,53 @@ struct ShortcutsView: View {
             CommandIcon(symbol: item.look.symbol)
             Text(item.title).font(.system(size: 13)).lineLimit(1)
             Spacer(minLength: 12)
-            KeycapsView(shortcut: item.keys)
+            if let action = item.action {
+                ShortcutKeysButton(action: action, keys: keys(of: item), settings: settings, recorder: recorder)
+            } else {
+                KeycapsView(shortcut: item.keys)
+            }
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: item.action == nil ? .combine : .contain)
+    }
+}
+
+/// The keys of one command, to change them.
+private struct ShortcutKeysButton: View {
+    let action: AppAction
+    let keys: String
+    let settings: SettingsStore
+    @ObservedObject var recorder: ShortcutRecorder
+
+    private var isRecording: Bool { recorder.action == action }
+
+    var body: some View {
+        if isRecording, let refusal = recorder.refusal {
+            Label(refusal, systemImage: "exclamationmark.triangle")
+                .font(.system(size: 11)).foregroundStyle(Color(nsColor: Theme.statusPermission))
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        if settings.shortcuts.isChanged(action) {
+            Button { recorder.reset(action) } label: { Image(systemName: "arrow.uturn.backward") }
+                .buttonStyle(.borderless)
+                .help("Back to \(action.defaultShortcut?.symbols ?? "no keys")")
+                .accessibilityLabel("Reset the shortcut of \(action.title)")
+        }
+        Button { isRecording ? recorder.stop() : recorder.start(action) } label: {
+            Group {
+                if isRecording || keys.isEmpty {
+                    Text(isRecording ? "Press keys…" : "Add keys")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color(nsColor: isRecording ? Theme.accentText : Theme.mutedText))
+                } else {
+                    KeycapsView(shortcut: keys)
+                }
+            }
+            .frame(minHeight: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isRecording ? "Press the new keys" : "Shortcut of \(action.title): \(keys.isEmpty ? "none" : keys)")
     }
 }

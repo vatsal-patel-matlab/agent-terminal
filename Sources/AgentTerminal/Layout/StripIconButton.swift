@@ -2,7 +2,7 @@ import AppKit
 
 /// A rounded view that knows when the mouse is over it.
 @MainActor
-class HoverView: NSView {
+class HoverView: NSView, Themed {
     private(set) var isHovered = false
 
     override init(frame frameRect: NSRect) {
@@ -22,6 +22,8 @@ class HoverView: NSView {
     }
 
     func appearanceDidChange() {}
+
+    func applyTheme() { appearanceDidChange() }
 
     func fadeBackground(to color: NSColor) {
         NSAnimationContext.runAnimationGroup { context in
@@ -47,21 +49,28 @@ class HoverView: NSView {
 final class StripIconButton: HoverView {
     private let button = NSButton()
     private let onPress: () -> Void
+    /// The tooltip, also for VoiceOver.
+    var label: String { didSet { showLabel() } }
 
     init(symbol: String, label: String, pointSize: CGFloat = 13, onPress: @escaping () -> Void) {
         self.onPress = onPress
+        self.label = label
         super.init(frame: .zero)
         button.isBordered = false
         button.imagePosition = .imageOnly
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
             .withSymbolConfiguration(.init(pointSize: pointSize, weight: .medium))
         button.contentTintColor = Theme.mutedText
-        button.toolTip = label
-        button.setAccessibilityLabel(label)
         button.target = self
         button.action = #selector(pressed)
         button.autoresizingMask = [.width, .height]
         addSubview(button)
+        showLabel()
+    }
+
+    private func showLabel() {
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
     }
 
     override func appearanceDidChange() {

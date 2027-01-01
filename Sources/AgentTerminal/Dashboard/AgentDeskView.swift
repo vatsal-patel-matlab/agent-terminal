@@ -34,7 +34,7 @@ struct AgentDeskView: View {
             ViewBoxView(box: terminalBox)
                 .padding(.horizontal, DashboardLook.terminalPadding)
                 .padding(.vertical, 8)
-                .background(Color(Theme.terminal))
+                .background(Color(Theme.surface(Theme.terminal)))
             if detail.hasNotices { dock(detail) }
         }
     }
@@ -60,7 +60,7 @@ struct AgentDeskView: View {
             text: "It works in your project folder, or in a separate copy when several work at once. You see its terminal, its changes and the commit on this page.",
             tint: Theme.accentText
         ) {
-            Button(action: actions.newTask) { ButtonFace(title: "New agent", symbol: "plus", shortcut: "⇧⌘N") }
+            Button(action: actions.newTask) { ButtonFace(title: "New agent", symbol: "plus", shortcut: model.shortcuts.shortcut(for: .newTask)?.symbols) }
                 .buttonStyle(DashboardButtonStyle(kind: .accent))
         }
     }

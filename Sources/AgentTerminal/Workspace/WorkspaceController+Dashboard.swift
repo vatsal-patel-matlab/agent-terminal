@@ -6,6 +6,7 @@ extension WorkspaceController {
     func attachDashboard(requests: RequestController) {
         let dashboard = DashboardController(workspace: self, requests: requests)
         self.dashboard = dashboard
+        showShortcuts()
         if let content = window?.contentView {
             dashboard.attach(to: content, below: tabStrip)
         }
@@ -108,6 +109,7 @@ extension WorkspaceController {
             dashboard?.saveTasks()
         }
         dashboard?.reload()
+        refreshSidebar()
     }
 
     func goal(of pane: PaneID) -> String? {
@@ -122,13 +124,16 @@ extension WorkspaceController {
         projectName(ofFolder: projectFolder(of: pane))
     }
 
-    private func projectFolder(of pane: PaneID) -> String {
+    func projectFolder(of pane: PaneID) -> String {
         gitMonitor?.snapshot(for: pane)?.mainPath ?? folder(of: pane)
     }
 
     /// The folder's name. Two projects with the same name also show the folder they are in.
     func projectName(ofFolder path: String) -> String {
-        let known = sessions.keys.map(projectFolder) + (dashboard?.tasks.tasks.map(\.projectFolder) ?? [])
-        return ProjectName.shown(path, among: known)
+        ProjectName.shown(path, among: knownProjectFolders)
+    }
+
+    var knownProjectFolders: [String] {
+        sessions.keys.map(projectFolder) + (dashboard?.tasks.tasks.map(\.projectFolder) ?? [])
     }
 }

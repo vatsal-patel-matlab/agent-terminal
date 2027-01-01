@@ -3,6 +3,7 @@ import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general = "General"
+    case appearance = "Appearance"
     case agents = "Agents"
     case browser = "Browser"
     case shortcuts = "Keyboard Shortcuts"
@@ -12,6 +13,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: return "gearshape"
+        case .appearance: return "paintpalette"
         case .agents: return "person.2"
         case .browser: return "globe"
         case .shortcuts: return "keyboard"
@@ -29,6 +31,7 @@ final class SettingsNavigation: ObservableObject {
 /// The one settings window (⌘,). Its page with the shortcuts also opens with ⌘/.
 @MainActor
 final class SettingsWindow {
+    private let settings: SettingsStore
     private let browser: BrowserSettings
     private let textSize: TextSizeSettings
     private let tabs: TabSettings
@@ -38,9 +41,10 @@ final class SettingsWindow {
     private var window: NSWindow?
 
     init(
-        browser: BrowserSettings, textSize: TextSizeSettings, tabs: TabSettings, keepAwake: KeepAwake,
-        shortcut: GlobalShortcut
+        settings: SettingsStore, browser: BrowserSettings, textSize: TextSizeSettings, tabs: TabSettings,
+        keepAwake: KeepAwake, shortcut: GlobalShortcut
     ) {
+        self.settings = settings
         self.browser = browser
         self.textSize = textSize
         self.tabs = tabs
@@ -59,16 +63,14 @@ final class SettingsWindow {
 
     private func makeWindow() -> NSWindow {
         let view = SettingsView(
-            navigation: navigation, browser: browser, textSize: textSize, tabs: tabs, keepAwake: keepAwake,
+            navigation: navigation, settings: settings, browser: browser, textSize: textSize, tabs: tabs, keepAwake: keepAwake,
             shortcut: shortcut
         )
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "Settings"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = Theme.raised
-        window.titlebarAppearsTransparent = true
+        ThemedWindows.add(window)
         window.center()
         return window
     }
@@ -79,6 +81,7 @@ struct SettingsView: View {
     private static let sidebarWidth: CGFloat = 220
 
     @ObservedObject var navigation: SettingsNavigation
+    @ObservedObject var settings: SettingsStore
     @ObservedObject var browser: BrowserSettings
     let textSize: TextSizeSettings
     @ObservedObject var tabs: TabSettings
@@ -89,7 +92,12 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar.frame(width: Self.sidebarWidth)
             Divider()
-            page.frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                if let problem = settings.problem {
+                    Label(problem, systemImage: "exclamationmark.triangle").font(.system(size: 12)).padding(10)
+                }
+                page.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .background(Color(nsColor: Theme.raised))
@@ -124,9 +132,10 @@ struct SettingsView: View {
     @ViewBuilder private var page: some View {
         switch navigation.page {
         case .general: form { TextSizeSection(textSize: textSize); tabSection }
+        case .appearance: AppearanceSettingsView(settings: settings)
         case .agents: form { AgentsSection(keepAwake: keepAwake); GlobalShortcutSection(shortcut: shortcut) }
         case .browser: form { browserSection }
-        case .shortcuts: ShortcutsView(items: navigation.shortcuts)
+        case .shortcuts: ShortcutsView(items: navigation.shortcuts, settings: settings)
         }
     }
 
@@ -138,7 +147,7 @@ struct SettingsView: View {
         Section("Browser") {
             Toggle(isOn: $browser.isOn) {
                 Text("Show a browser in the app")
-                Text("Open it with the globe button, ⇧⌘B, or the Browser tab beside Changes. When this is off, use your own browser as before.")
+                Text("Open it with the globe button or the Browser tab beside Changes. When this is off, use your own browser as before.")
             }
             Toggle(isOn: $browser.allowsClaude) {
                 Text("Let Claude use it")

@@ -15,7 +15,6 @@ final class UpdatePopover: NSObject {
         self.workingAgents = workingAgents
         super.init()
         popover.behavior = .transient
-        popover.appearance = NSAppearance(named: .darkAqua)
         button.target = self
         button.action = #selector(toggle)
         updates.onChange = { [weak self] in self?.refreshButton() }
@@ -34,6 +33,7 @@ final class UpdatePopover: NSObject {
         let content = NSHostingController(rootView: UpdateView(updates: updates, workingAgents: workingAgents))
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
+        popover.appearance = Theme.appearance
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 

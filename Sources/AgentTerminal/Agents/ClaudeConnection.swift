@@ -42,6 +42,7 @@ final class ClaudeConnection: NSObject {
         panel.styleMask = [.titled, .closable]
         panel.title = connecting ? "Connect Claude Code" : "Disconnect Claude Code"
         panel.isReleasedWhenClosed = false
+        ThemedWindows.add(panel)
         panel.delegate = self
         panel.center()
         self.model = model

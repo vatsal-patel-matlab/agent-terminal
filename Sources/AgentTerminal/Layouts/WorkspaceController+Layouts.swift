@@ -32,10 +32,22 @@ extension WorkspaceController {
     /// A new tab group. The user wrote its commands when saving it, so they run at once.
     func openLayout(_ name: String) {
         guard let layout = layouts?.all.first(where: { $0.name == name }) else { return }
-        guard let (group, panes) = layout.tree.opened() else {
+        open(layout.tree, name: name)
+    }
+
+    /// Empty terminals in the folder of the tab in front.
+    func openPreset(_ preset: LayoutPreset) {
+        open(preset.tree(folder: directoryForNewPane()), name: preset.name)
+    }
+
+    private func open(_ tree: SavedPaneTree, name: String) {
+        guard let (group, panes) = tree.opened() else {
             showGitNotice("\(name) has more than \(SavedPaneTree.maxPanes) terminals, so it was not opened.")
             return
         }
+        // The user wants to see all of it.
+        leaveZenMode()
+        isFocusMode = false
         dashboardVisible = false
         let moved = startSessions(panes)
         model.addGroup(group)

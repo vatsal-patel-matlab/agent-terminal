@@ -157,6 +157,9 @@ struct DashboardActions {
 @MainActor
 final class DashboardModelView: ObservableObject {
     @Published var grouping: DashboardGrouping = .status
+    @Published var density = Density.current
+    /// For the buttons that name their keys.
+    @Published var shortcuts = ShortcutRules(changed: [:])
     @Published var sections: [DashboardSection] = []
     @Published var summary = DashboardSummary(needsYouCount: 0, working: 0, waiting: 0, finished: 0)
     @Published var detail: DashboardDetail?

@@ -33,6 +33,7 @@ struct WorktreeListActions {
 final class WorktreeListModel: ObservableObject {
     @Published var rows: [WorktreeRowModel] = []
     @Published var chosen: String?
+    @Published var shortcuts = ShortcutRules(changed: [:])
     /// Counts up when the list should get the keyboard.
     @Published var focusRequests = 0
     var actions = WorktreeListActions()
@@ -60,6 +61,10 @@ final class WorktreeListView: NSView {
 
     func update(_ rows: [WorktreeRowModel]) {
         if rows != model.rows { model.rows = rows }
+    }
+
+    func showShortcuts(_ shortcuts: ShortcutRules) {
+        model.shortcuts = shortcuts
     }
 
     func focus() {
@@ -90,7 +95,7 @@ private struct WorktreeList: View {
                     if model.rows.count == 1 { explanation }
                     if model.rows.isEmpty { note("Open a tab in a Git folder to see its worktrees.") }
                     Button(action: model.actions.newTask) {
-                        ButtonFace(title: "New agent", symbol: "plus", shortcut: "⇧⌘N").frame(maxWidth: .infinity)
+                        ButtonFace(title: "New agent", symbol: "plus", shortcut: model.shortcuts.shortcut(for: .newTask)?.symbols).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(DashboardButtonStyle(kind: .filled, fillsWidth: true))
                     .padding(.top, 8)
@@ -100,7 +105,7 @@ private struct WorktreeList: View {
             }
             .onChange(of: model.chosen) { id in if let id { scroll.scrollTo(id) } }
         }
-        .background(Color(Theme.window))
+        .background(Color(Theme.surface(Theme.window)))
         .focusable()
         .hidesFocusRing()
         .focused($isFocused)

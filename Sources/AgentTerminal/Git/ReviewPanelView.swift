@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The Changes page: files and commit first, then the lines of what is chosen, then the comments.
 @MainActor
-final class ReviewPanelView: NSView {
+final class ReviewPanelView: NSView, Themed {
     var onScopeChange: ((ReviewScope) -> Void)?
     var onReload: (() -> Void)?
     var onClear: (() -> Void)?
@@ -30,11 +30,9 @@ final class ReviewPanelView: NSView {
         sourceView = NSHostingView(rootView: SourceControlView(model: source, actions: actions))
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = Theme.window.cgColor
         header.sizingOptions = []
         sourceView.sizingOptions = []
         sourceEdge.wantsLayer = true
-        sourceEdge.layer?.backgroundColor = Theme.hairline.cgColor
         // The model tells before it changes, and the height depends on what it is after.
         watching = source.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.needsLayout = true }
         footer.sizingOptions = []
@@ -46,6 +44,12 @@ final class ReviewPanelView: NSView {
         editor.onAdd = { [weak self] text in self?.finishComment(text) }
         [sourceView, header, diff, footer, editor, sourceEdge].forEach(addSubview)
         setAccessibilityLabel("Changes")
+        applyTheme()
+    }
+
+    func applyTheme() {
+        layer?.backgroundColor = Theme.surface(Theme.window).cgColor
+        sourceEdge.layer?.backgroundColor = Theme.hairline.cgColor
     }
 
     @available(*, unavailable)

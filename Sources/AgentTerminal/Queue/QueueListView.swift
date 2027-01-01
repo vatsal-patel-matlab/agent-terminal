@@ -3,7 +3,7 @@ import AppKit
 
 /// The list of queued prompts, opened from the bar.
 @MainActor
-final class QueueListView: NSView {
+final class QueueListView: NSView, Themed {
     var onEdit: ((UUID) -> Void)?
     var onRemove: ((UUID) -> Void)?
     var onAdd: (() -> Void)?
@@ -18,13 +18,22 @@ final class QueueListView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.backgroundColor = Theme.window.cgColor
+        showBackground()
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    func applyTheme() {
+        showBackground()
+        rebuild()
+    }
+
+    private func showBackground() {
+        layer?.backgroundColor = Theme.surface(Theme.window).cgColor
+    }
 
     var selectedID: UUID? { selected }
 

@@ -1,3 +1,4 @@
+import AgentCore
 import AppKit
 import SwiftUI
 
@@ -10,7 +11,7 @@ enum GitPanelPage {
 
 /// Right-side panel in the main window. Width is kept by the parent.
 @MainActor
-final class GitPanelView: NSView {
+final class GitPanelView: NSView, Themed {
     var onClose: (() -> Void)?
     var onFillWindow: (() -> Void)?
     var onSelectPage: ((GitPanelPage) -> Void)?
@@ -23,13 +24,15 @@ final class GitPanelView: NSView {
     private let resizeEdge = PanelResizeEdge()
 
     private lazy var tabs = NSHostingView(rootView: pageTabs)
-    private lazy var fillButton = StripIconButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Fill window (⌥⌘↩)") { [weak self] in
+    private lazy var fillButton = StripIconButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Fill window") { [weak self] in
         self?.onFillWindow?()
     }
     private lazy var closeButton = StripIconButton(symbol: "xmark", label: "Close") { [weak self] in
         self?.onClose?()
     }
     private let hairline = NSView()
+    private var fillsWindow = false
+    var shortcuts = ShortcutRules(changed: [:]) { didSet { showFillLabel() } }
     private(set) var page: GitPanelPage = .review
     var worktreeCount = 0 { didSet { if worktreeCount != oldValue { tabs.rootView = pageTabs; needsLayout = true } } }
 
@@ -41,18 +44,22 @@ final class GitPanelView: NSView {
             onResize?(convert(bounds, to: nil).maxX - x)
         }
         wantsLayer = true
-        layer?.backgroundColor = Theme.window.cgColor
         layer?.cornerRadius = Theme.paneRadius
         layer?.masksToBounds = true
         layer?.borderWidth = 1
-        layer?.borderColor = Theme.hairline.cgColor
         hairline.wantsLayer = true
-        hairline.layer?.backgroundColor = Theme.hairline.cgColor
         [tabs, fillButton, closeButton, hairline, worktrees, review, browserBox, resizeEdge].forEach(addSubview)
         show(page: page)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Changes, worktrees and browser")
+        applyTheme()
+    }
+
+    func applyTheme() {
+        layer?.backgroundColor = Theme.surface(Theme.window).cgColor
+        layer?.borderColor = Theme.hairline.cgColor
+        hairline.layer?.backgroundColor = Theme.hairline.cgColor
     }
 
     @available(*, unavailable)
@@ -87,8 +94,12 @@ final class GitPanelView: NSView {
 
     func setFillsWindow(_ fills: Bool) {
         resizeEdge.isHidden = fills
-        fillButton.toolTip = fills ? "Restore panel" : "Fill window"
-        fillButton.setAccessibilityLabel(fills ? "Restore panel" : "Fill window")
+        fillsWindow = fills
+        showFillLabel()
+    }
+
+    private func showFillLabel() {
+        fillButton.label = shortcuts.hint(fillsWindow ? "Restore panel" : "Fill window", for: .fillChanges)
     }
 
     override func layout() {
@@ -106,13 +117,15 @@ final class GitPanelView: NSView {
     }
 }
 
-/// The left edge of the panel. Drag it to make the panel wider.
+/// The edge of a panel. Drag it to make the panel wider.
 @MainActor
-private final class PanelResizeEdge: NSView {
+final class PanelResizeEdge: NSView {
     static let width: CGFloat = 6
     var onDrag: ((CGFloat) -> Void)?
+    var onDragEnd: (() -> Void)?
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
     override func mouseDown(with event: NSEvent) {}
     override func mouseDragged(with event: NSEvent) { onDrag?(event.locationInWindow.x) }
+    override func mouseUp(with event: NSEvent) { onDragEnd?() }
 }

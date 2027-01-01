@@ -23,7 +23,7 @@ extension WorkspaceController {
     func refreshGit() {
         gitMonitor?.paneFocused(gitPane)
         gitMonitor?.setVisibility(
-            visiblePanes: dashboardVisible ? [gitPane] : model.selectedGroup.paneIDs(),
+            visiblePanes: dashboardVisible ? [gitPane] : stage.panes,
             windowVisible: window?.occlusionState.contains(.visible) == true
         )
     }

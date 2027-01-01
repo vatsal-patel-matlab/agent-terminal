@@ -38,11 +38,13 @@ extension WorkspaceController: GitPaneSource {
     }
 
     func gitBarState(for pane: PaneID) -> PaneGitBarState {
-        let snapshot = gitMonitor?.snapshot(for: pane)
+        let snapshot = gitMonitor?.snapshot(for: pane), shared = gitMonitor?.sharedFolderWarning(for: pane)
         return PaneGitBarState(
             status: snapshot?.status, commitsAhead: snapshot?.commitsAhead ?? 0,
-            sharedWith: gitMonitor?.sharedFolderWarning(for: pane),
-            inGitFolder: snapshot != nil, visible: showGitBar, context: context(of: pane)
+            sharedWith: shared, inGitFolder: snapshot != nil,
+            visible: showGitBar && !isZenMode
+                && (Density.current.alwaysShowsGitBar || GitBarText.isImportant(status: snapshot?.status, sharedWith: shared)),
+            context: context(of: pane)
         )
     }
 
@@ -73,6 +75,7 @@ extension WorkspaceController: GitPaneSource {
     /// The Agents page shows changes itself, so there the same key opens them there.
     /// The other page of an open panel is shown, the same one is closed.
     func toggleGitPanel(page: GitPanelPage = .review) {
+        if isZenMode { return showGitPanel(page: page) }
         if dashboardVisible {
             dashboard?.toggle(page: page == .browser ? .browser : .changes)
             return
@@ -94,6 +97,7 @@ extension WorkspaceController: GitPaneSource {
 
     /// Nothing here ever closes the Agents page.
     func showGitPanel(page: GitPanelPage) {
+        leaveZenMode()
         if dashboardVisible {
             dashboard?.show(page: page == .browser ? .browser : .changes)
             return
@@ -165,12 +169,17 @@ extension WorkspaceController: GitPaneSource {
         review.show(worktree)
     }
 
+    /// Behind the Agents page, or behind a Changes panel over the whole window.
+    var hidesPanes: Bool { dashboardVisible || gitPanelFillsWindow && !isZenMode }
+
     func layoutGitPanel() {
-        gitPanel.isHidden = !gitPanelVisible || dashboardVisible
+        let showsPanel = gitPanelVisible && !isZenMode
+        gitPanel.isHidden = !showsPanel || dashboardVisible
         // The terminal keeps its size under a full panel, so its text is not wrapped again.
-        paneLayout.isHidden = gitPanelFillsWindow || dashboardVisible
-        paneLayoutTrailing?.constant = gitPanelVisible ? -(gitPanelWidth + Theme.paneGap) : 0
-        gitPanelWidthConstraint?.constant = gitPanelWidth
+        paneLayout.isHidden = hidesPanes
+        let widths = layoutSidebar()
+        paneLayoutTrailing?.constant = showsPanel ? -(widths.gitPanel + Theme.paneGap) : 0
+        gitPanelWidthConstraint?.constant = widths.gitPanel
         gitPanelWidthConstraint?.isActive = !gitPanelFillsWindow
         gitPanelFillConstraint?.isActive = gitPanelFillsWindow
         gitPanel.setFillsWindow(gitPanelFillsWindow)

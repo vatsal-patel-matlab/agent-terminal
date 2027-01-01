@@ -64,7 +64,7 @@ struct DashboardButtonStyle: ButtonStyle {
 
         private var foreground: Color {
             switch kind {
-            case .accent: return .white
+            case .accent: return Color(Theme.onAccent)
             case .filled: return Color(Theme.text)
             case .quiet: return Color(isLit ? Theme.text : Theme.mutedText)
             }
@@ -73,7 +73,7 @@ struct DashboardButtonStyle: ButtonStyle {
         private var background: Color {
             switch kind {
             case .accent: return Color(isLit ? Theme.accentHover : Theme.accent)
-            case .filled: return Color.white.opacity(configuration.isPressed ? 0.17 : isLit ? 0.13 : 0.08)
+            case .filled: return Color(Theme.ink).opacity(configuration.isPressed ? 0.17 : isLit ? 0.13 : 0.08)
             case .quiet: return isLit ? Color(Theme.hover) : .clear
             }
         }
@@ -96,9 +96,11 @@ extension DashboardAction {
         }
     }
 
-    var hint: String {
+    func hint(_ shortcuts: ShortcutRules) -> String {
         switch self {
-        case .openTab: return "Leaves this page and shows this terminal in its tab (⌘O). ⌘0 brings you back."
+        case .openTab:
+            let back = shortcuts.shortcut(for: .agents).map { " \($0.symbols) brings you back." } ?? ""
+            return "Leaves this page and shows this terminal in its tab (⌘O).\(back)"
         case .tryIt: return "Runs the agent's work in a new tab, so you can check it yourself"
         case .moveToCopy: return "Gives this agent its own folder and branch, so agents cannot change each other's files"
         case .handOff: return "Gives this work to another agent"

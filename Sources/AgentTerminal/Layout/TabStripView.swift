@@ -38,15 +38,15 @@ protocol TabStripViewDelegate: AnyObject {
 /// Tabs on the left with "+" right after the last one, split buttons on the right.
 /// Tabs shown side by side share an outline.
 @MainActor
-final class TabStripView: NSView {
-    static let height: CGFloat = 44
+final class TabStripView: NSView, Themed {
+    static var height: CGFloat { Density.current.tabStripHeight }
 
     private enum Metrics {
         static let margin: CGFloat = 10
         /// Room for the red, yellow and green window buttons.
         static let windowButtons: CGFloat = 84
         static let gap: CGFloat = 4
-        static let itemHeight: CGFloat = 28
+        @MainActor static var itemHeight: CGFloat { Density.current.tabHeight }
         static let minTabWidth: CGFloat = 110
         static let maxTabWidth: CGFloat = 160
         /// In a narrower window the tabs need the room more.
@@ -62,28 +62,28 @@ final class TabStripView: NSView {
     private var tabWidth = Metrics.maxTabWidth
     private var focusedPane: PaneID?
     private var agentsSelected = false
-    private let agentsButton = NSButton(title: "Agents  ⌘0", target: nil, action: nil)
+    private let agentsButton = NSButton(title: AppAction.agents.title, target: nil, action: nil)
     private let agentsSeparator = NSView()
     let updateButton = UpdateButton()
 
-    private lazy var newTabButton = StripIconButton(symbol: "plus", label: "New Tab (⌘T)") { [weak self] in
+    private lazy var newTabButton = StripIconButton(symbol: "plus", label: AppAction.newTab.title) { [weak self] in
         guard let self else { return }
         delegate?.tabStripViewDidRequestNewTab(self)
     }
 
-    private lazy var splitRightButton = StripIconButton(symbol: "rectangle.split.2x1", label: "Split Right (⌘D)") { [weak self] in
+    private lazy var splitRightButton = StripIconButton(symbol: "rectangle.split.2x1", label: AppAction.splitRight.title) { [weak self] in
         guard let self else { return }
         delegate?.tabStripViewDidRequestSplitRight(self)
     }
 
-    private lazy var splitDownButton = StripIconButton(symbol: "rectangle.split.1x2", label: "Split Down (⇧⌘D)") { [weak self] in
+    private lazy var splitDownButton = StripIconButton(symbol: "rectangle.split.1x2", label: AppAction.splitDown.title) { [weak self] in
         guard let self else { return }
         delegate?.tabStripViewDidRequestSplitDown(self)
     }
 
     let searchButton = SearchButton()
 
-    private lazy var browserButton = StripIconButton(symbol: "globe", label: "Browser (⇧⌘B)") { [weak self] in
+    private lazy var browserButton = StripIconButton(symbol: "globe", label: "Browser") { [weak self] in
         guard let self else { return }
         delegate?.tabStripViewDidRequestBrowser(self)
     }
@@ -104,22 +104,50 @@ final class TabStripView: NSView {
         scrollView.verticalScrollElasticity = .none
         scrollView.documentView = tabContainer
         gapMarker.wantsLayer = true
-        gapMarker.layer?.backgroundColor = Theme.accentText.cgColor
         gapMarker.isHidden = true
         agentsButton.bezelStyle = .inline
         agentsButton.isBordered = false
         agentsButton.font = .systemFont(ofSize: 12, weight: .medium)
-        agentsButton.setAccessibilityLabel("Agents (⌘0)")
+        agentsButton.wantsLayer = true
+        agentsButton.layer?.cornerRadius = Theme.controlRadius
         agentsButton.target = self
         agentsButton.action = #selector(agentsClicked)
         agentsSeparator.wantsLayer = true
-        agentsSeparator.layer?.backgroundColor = Theme.hairline.cgColor
         searchButton.onPress = { [weak self] in
             guard let self else { return }
             delegate?.tabStripViewDidRequestSearch(self)
         }
         [scrollView, newTabButton, searchButton, browserButton, splitRightButton, splitDownButton, gapMarker, agentsButton, agentsSeparator, updateButton]
             .forEach(addSubview)
+        applyTheme()
+    }
+
+    func applyTheme() {
+        gapMarker.layer?.backgroundColor = Theme.accentText.cgColor
+        agentsSeparator.layer?.backgroundColor = Theme.hairline.cgColor
+        groupOutlines.forEach { Self.paint($0.view) }
+        showAgentsSelected()
+    }
+
+    private static func paint(_ outline: NSView) {
+        outline.layer?.borderColor = Theme.hairline.cgColor
+        outline.layer?.backgroundColor = Theme.hover.cgColor
+    }
+
+    private func showAgentsSelected() {
+        agentsButton.contentTintColor = agentsSelected ? Theme.text : Theme.mutedText
+        agentsButton.layer?.backgroundColor = (agentsSelected ? Theme.selectedTab : NSColor.clear).cgColor
+    }
+
+    func showShortcuts(_ shortcuts: ShortcutRules) {
+        agentsButton.title = shortcuts.buttonTitle(AppAction.agents.title, for: .agents)
+        agentsButton.setAccessibilityLabel(shortcuts.hint(AppAction.agents.title, for: .agents))
+        newTabButton.label = shortcuts.hint(AppAction.newTab.title, for: .newTab)
+        splitRightButton.label = shortcuts.hint(AppAction.splitRight.title, for: .splitRight)
+        splitDownButton.label = shortcuts.hint(AppAction.splitDown.title, for: .splitDown)
+        browserButton.label = shortcuts.hint(AppAction.browser.title, for: .browser)
+        searchButton.showShortcuts(shortcuts)
+        needsLayout = true
     }
 
     @objc private func agentsClicked() {
@@ -134,10 +162,7 @@ final class TabStripView: NSView {
     /// Reuses the tab views, so a title change cannot interrupt a click or a drag.
     func reload(groups: [[TabItem]], agentsSelected: Bool = false) {
         self.agentsSelected = agentsSelected
-        agentsButton.contentTintColor = agentsSelected ? Theme.text : Theme.mutedText
-        agentsButton.wantsLayer = true
-        agentsButton.layer?.cornerRadius = Theme.controlRadius
-        agentsButton.layer?.backgroundColor = (agentsSelected ? Theme.selectedTab : NSColor.clear).cgColor
+        showAgentsSelected()
         let items = groups.flatMap { $0 }
         while tabButtons.count > items.count {
             tabButtons.removeLast().removeFromSuperview()
@@ -179,8 +204,7 @@ final class TabStripView: NSView {
             outline.wantsLayer = true
             outline.layer?.cornerRadius = Theme.controlRadius
             outline.layer?.borderWidth = 1
-            outline.layer?.borderColor = Theme.hairline.cgColor
-            outline.layer?.backgroundColor = Theme.hover.cgColor
+            Self.paint(outline)
             tabContainer.addSubview(outline, positioned: .below, relativeTo: tabButtons.first)
             groupOutlines.append((outline, start ..< start + size))
         }
@@ -263,9 +287,9 @@ final class TabStripView: NSView {
 
         let newTabSpace = size + Metrics.gap * 3
         let leading = isFullScreen ? Metrics.margin : Metrics.windowButtons
-        let agentsWidth: CGFloat = 92
+        let agentsWidth = max(92, agentsButton.intrinsicContentSize.width + Metrics.gap * 2)
         agentsButton.frame = NSRect(x: leading, y: y, width: agentsWidth, height: size)
-        agentsSeparator.frame = NSRect(x: agentsButton.frame.maxX + 6, y: y + 6, width: 1, height: 16)
+        agentsSeparator.frame = NSRect(x: agentsButton.frame.maxX + 6, y: y + (size - 16) / 2, width: 1, height: 16)
         let tabsLeading = agentsSeparator.frame.maxX + 6
         let available = max(0, searchButton.frame.minX - tabsLeading - newTabSpace)
         let count = CGFloat(max(tabButtons.count, 1))

@@ -3,7 +3,7 @@ import AppKit
 
 /// Slim Git line under the terminal. Hidden when the pane is not in a Git folder.
 @MainActor
-final class GitBarView: NSView {
+final class GitBarView: NSView, Themed {
     static let height: CGFloat = 26
     private static let branchRoom: CGFloat = 190
 
@@ -26,18 +26,14 @@ final class GitBarView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.backgroundColor = Theme.hover.cgColor
         branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
-        branchIcon.contentTintColor = Theme.mutedText
         branchLabel.font = .systemFont(ofSize: 11, weight: .medium)
         branchLabel.lineBreakMode = .byTruncatingTail
         worktreeMark.font = .systemFont(ofSize: 10)
-        worktreeMark.textColor = Theme.mutedText
         countsLabel.font = .systemFont(ofSize: 11)
         countsLabel.lineBreakMode = .byTruncatingTail
         warningLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        warningLabel.textColor = Theme.statusPermission
         warningLabel.lineBreakMode = .byTruncatingTail
         contextLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         [reviewButton, newTaskButton].forEach { $0.styleAsBarLink() }
@@ -51,6 +47,16 @@ final class GitBarView: NSView {
         isHidden = true
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
+        applyTheme()
+    }
+
+    func applyTheme() {
+        layer?.backgroundColor = Theme.hover.cgColor
+        branchIcon.contentTintColor = Theme.mutedText
+        branchLabel.textColor = Theme.text
+        [worktreeMark, countsLabel].forEach { $0.textColor = Theme.mutedText }
+        warningLabel.textColor = Theme.statusPermission
+        [reviewButton, newTaskButton].forEach { $0.contentTintColor = Theme.accentText }
     }
 
     @available(*, unavailable)
@@ -65,10 +71,8 @@ final class GitBarView: NSView {
         self.sharedWith = sharedWith
         let branch = GitBarText.displayBranch(self.status.branch)
         branchLabel.stringValue = branch
-        branchLabel.textColor = Theme.text
         branchLabel.toolTip = self.status.branch
         worktreeMark.isHidden = !GitBarText.isClaudeWorktreeBranch(self.status.branch)
-        countsLabel.textColor = Theme.mutedText
         let warning = sharedWith.map { "⚠ \($0)" }
         warningLabel.stringValue = warning ?? ""
         warningLabel.isHidden = warning == nil
