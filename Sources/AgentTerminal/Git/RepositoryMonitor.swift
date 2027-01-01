@@ -152,8 +152,9 @@ final class RepositoryMonitor {
 
     /// One reader per worktree at a time. A pane that comes in between is read right after.
     func refreshNow(_ pane: PaneID) async {
-        guard let folder = folder(of: pane), let place = await locate(folder: folder) else {
-            if panes?.isOpen(pane) == true { store(nil, for: pane) }
+        let folder = folder(of: pane)
+        guard let folder, let place = await locate(folder: folder) else {
+            if isStill(pane, in: folder) { store(nil, for: pane) }
             return
         }
         guard busy[place.worktree] == nil else {
@@ -161,11 +162,19 @@ final class RepositoryMonitor {
             return
         }
         busy[place.worktree] = []
-        await read(pane, worktree: place.worktree, repository: place.repository)
+        await read(pane, folder: folder, worktree: place.worktree, repository: place.repository)
         busy.removeValue(forKey: place.worktree)?.forEach(refresh)
     }
 
-    private func read(_ pane: PaneID, worktree: String, repository: String) async {
+    /// The pane may have closed while Git was working, or gone to another folder. Then it is read again there.
+    private func isStill(_ pane: PaneID, in folder: String?) -> Bool {
+        guard panes?.isOpen(pane) == true else { return false }
+        guard self.folder(of: pane) != folder else { return true }
+        refresh(pane: pane)
+        return false
+    }
+
+    private func read(_ pane: PaneID, folder: String, worktree: String, repository: String) async {
         let started = Date()
         let status = await runner.status(in: worktree, everyFile: true)
         let listed = await worktrees(in: worktree)
@@ -179,8 +188,7 @@ final class RepositoryMonitor {
         if let listed, pane == focusedPane || worktreesByRepo[repository] == nil {
             rows = await worktreeSnapshots(listed, known: [worktree: status])
         }
-        // The pane may have closed while Git was working.
-        guard panes?.isOpen(pane) == true else { return }
+        guard isStill(pane, in: folder) else { return }
         if let rows, worktreesByRepo[repository] != rows {
             worktreesByRepo[repository] = rows
             onChange?()
