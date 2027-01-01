@@ -208,7 +208,7 @@ final class RepositoryMonitor {
         onChange?()
     }
 
-    private func folder(of pane: PaneID) -> String? {
+    func folder(of pane: PaneID) -> String? {
         PaneFolderRule.folder(
             agentRunning: isAgentRunning(pane), lastMainCwd: lastMainCwd[pane],
             shellDirectory: panes?.shellDirectory(for: pane)

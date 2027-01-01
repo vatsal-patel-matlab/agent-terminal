@@ -5,6 +5,10 @@ import SwiftTerm
 final class AgentTerminalView: LocalProcessTerminalView {
     var onMouseDown: (() -> Void)?
     var onPaste: (() -> Void)?
+    /// What a ⌘-click may have meant, and whether it was underlined as a link.
+    var onOpenFile: (([PathInText], Bool) -> Void)?
+    var clickedPaths: [PathInText] = []
+    private(set) var mouseDownPoint: NSPoint?
 
     override init(frame: NSRect) {
         var options = TerminalOptions.default
@@ -64,8 +68,14 @@ final class AgentTerminalView: LocalProcessTerminalView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        mouseDownPoint = event.locationInWindow
         onMouseDown?()
         super.mouseDown(with: event)
+    }
+
+    /// SwiftTerm would open any file with its default app, and that runs scripts.
+    override func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {
+        if !openIfFile(link) { super.requestOpenLink(source: source, link: link, params: params) }
     }
 
     override func paste(_ sender: Any) {

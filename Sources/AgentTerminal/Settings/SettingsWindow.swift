@@ -8,13 +8,18 @@ final class SettingsWindow {
     private let textSize: TextSizeSettings
     private let tabs: TabSettings
     private let keepAwake: KeepAwake
+    private let shortcut: GlobalShortcut
     private var window: NSWindow?
 
-    init(browser: BrowserSettings, textSize: TextSizeSettings, tabs: TabSettings, keepAwake: KeepAwake) {
+    init(
+        browser: BrowserSettings, textSize: TextSizeSettings, tabs: TabSettings, keepAwake: KeepAwake,
+        shortcut: GlobalShortcut
+    ) {
         self.browser = browser
         self.textSize = textSize
         self.tabs = tabs
         self.keepAwake = keepAwake
+        self.shortcut = shortcut
     }
 
     func show() {
@@ -24,7 +29,9 @@ final class SettingsWindow {
     }
 
     private func makeWindow() -> NSWindow {
-        let view = SettingsView(browser: browser, textSize: textSize, tabs: tabs, keepAwake: keepAwake)
+        let view = SettingsView(
+            browser: browser, textSize: textSize, tabs: tabs, keepAwake: keepAwake, shortcut: shortcut
+        )
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "Settings"
         window.styleMask = [.titled, .closable]
@@ -40,10 +47,12 @@ struct SettingsView: View {
     let textSize: TextSizeSettings
     @ObservedObject var tabs: TabSettings
     let keepAwake: KeepAwake
+    let shortcut: GlobalShortcut
 
     var body: some View {
         Form {
             TextSizeSection(textSize: textSize)
+            GlobalShortcutSection(shortcut: shortcut)
             Section("Browser") {
                 Toggle(isOn: $browser.isOn) {
                     Text("Show a browser in the app")
