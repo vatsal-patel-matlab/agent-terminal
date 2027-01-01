@@ -26,6 +26,8 @@ extension WorkspaceController {
 
     func handleDashboardHook(pane: PaneID, event: HookEvent) {
         dashboard?.handle(pane: pane, event: event)
+        // The context of the session before is not shown any more.
+        if case .sessionStart = event.kind { paneLayout.chrome(of: pane)?.refreshGit() }
         tryStartWaitingTasks()
     }
 

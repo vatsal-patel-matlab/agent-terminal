@@ -27,6 +27,7 @@ extension WorkspaceController {
         pendingTasks[pane] = nil
         browserTurn.end(for: pane)
         lastMessages[pane] = nil
+        usage.remove(pane: pane)
         session.terminateShell()
         Log.app.info("pane closed pane=\(pane, privacy: .public)")
     }

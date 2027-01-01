@@ -5,6 +5,7 @@ import AppKit
 @MainActor
 final class GitBarView: NSView {
     static let height: CGFloat = 26
+    private static let branchRoom: CGFloat = 190
 
     var onReview: (() -> Void)?
     var onNewTask: (() -> Void)?
@@ -14,6 +15,7 @@ final class GitBarView: NSView {
     private let worktreeMark = NSTextField(labelWithString: "worktree")
     private let countsLabel = NSTextField(labelWithString: "")
     private let warningLabel = NSTextField(labelWithString: "")
+    private let contextLabel = NSTextField(labelWithString: "")
     private let reviewButton = NSButton(title: "Changes", target: nil, action: nil)
     private let newTaskButton = NSButton(title: "New task…", target: nil, action: nil)
     private var status = GitStatus.unknown
@@ -37,6 +39,7 @@ final class GitBarView: NSView {
         warningLabel.font = .systemFont(ofSize: 11, weight: .medium)
         warningLabel.textColor = Theme.statusPermission
         warningLabel.lineBreakMode = .byTruncatingTail
+        contextLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         [reviewButton, newTaskButton].forEach(Self.styleInline)
         reviewButton.target = self
         reviewButton.action = #selector(pressReview)
@@ -44,7 +47,7 @@ final class GitBarView: NSView {
         newTaskButton.target = self
         newTaskButton.action = #selector(pressNewTask)
         newTaskButton.setAccessibilityLabel("New task")
-        [branchIcon, branchLabel, worktreeMark, countsLabel, warningLabel, reviewButton, newTaskButton].forEach(addSubview)
+        [branchIcon, branchLabel, worktreeMark, countsLabel, warningLabel, contextLabel, reviewButton, newTaskButton].forEach(addSubview)
         isHidden = true
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -53,7 +56,7 @@ final class GitBarView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    func update(status: GitStatus?, commitsAhead: Int, sharedWith: String?, inGitFolder: Bool) {
+    func update(status: GitStatus?, commitsAhead: Int, sharedWith: String?, inGitFolder: Bool, context: ContextUsage?) {
         self.inGitFolder = inGitFolder
         isHidden = !inGitFolder
         guard inGitFolder else { return }
@@ -70,8 +73,12 @@ final class GitBarView: NSView {
         warningLabel.stringValue = warning ?? ""
         warningLabel.isHidden = warning == nil
         newTaskButton.isHidden = warning == nil
-        toolTip = GitBarText.line(status: self.status, commitsAhead: commitsAhead, sharedWith: sharedWith)
-        setAccessibilityLabel(GitBarText.spoken(status: self.status, commitsAhead: commitsAhead, sharedWith: sharedWith))
+        let line = GitBarText.line(status: self.status, commitsAhead: commitsAhead, sharedWith: sharedWith)
+        toolTip = [line, context?.spoken].compactMap { $0 }.joined(separator: "  ")
+        let spoken = GitBarText.spoken(status: self.status, commitsAhead: commitsAhead, sharedWith: sharedWith)
+        setAccessibilityLabel([spoken, context?.spoken].compactMap { $0 }.joined(separator: ", "))
+        contextLabel.stringValue = context.map { $0.isNearlyFull ? "⚠ \($0.text)" : $0.text } ?? ""
+        contextLabel.textColor = context?.isNearlyFull == true ? Theme.statusPermission : Theme.mutedText
         needsLayout = true
     }
 
@@ -88,6 +95,7 @@ final class GitBarView: NSView {
         } else {
             newTaskButton.frame = .zero
         }
+        right = placeContext(before: right)
         let branchWidth = min(160, max(24, ceil(branchLabel.intrinsicContentSize.width) + 4))
         branchIcon.frame = NSRect(x: 9, y: 6, width: 14, height: 14)
         branchLabel.frame = NSRect(x: 27, y: 5, width: branchWidth, height: 16)
@@ -108,6 +116,15 @@ final class GitBarView: NSView {
         countsLabel.isHidden = false
         countsLabel.stringValue = countsText(available: max(0, right - x))
         countsLabel.frame = NSRect(x: x, y: 5, width: max(0, right - x), height: 16)
+    }
+
+    /// Leaves room for the branch. In a narrow pane only the tooltip and the Agents page tell the context.
+    private func placeContext(before right: CGFloat) -> CGFloat {
+        let width = ceil(contextLabel.intrinsicContentSize.width)
+        contextLabel.isHidden = contextLabel.stringValue.isEmpty || right - width < Self.branchRoom
+        guard !contextLabel.isHidden else { return right }
+        contextLabel.frame = NSRect(x: right - width, y: 5, width: width, height: 16)
+        return contextLabel.frame.minX - 10
     }
 
     override func mouseDown(with event: NSEvent) {

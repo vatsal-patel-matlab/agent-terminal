@@ -42,7 +42,7 @@ extension WorkspaceController: GitPaneSource {
         return PaneGitBarState(
             status: snapshot?.status, commitsAhead: snapshot?.commitsAhead ?? 0,
             sharedWith: gitMonitor?.sharedFolderWarning(for: pane),
-            inGitFolder: snapshot != nil, visible: showGitBar
+            inGitFolder: snapshot != nil, visible: showGitBar, context: context(of: pane)
         )
     }
 

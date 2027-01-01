@@ -200,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hookServer.onBrowserRequest = { [weak workspace] paneID, body, reply in
             workspace?.handleBrowserRequest(paneIDText: paneID, body: body, reply: reply)
         }
+        hookServer.onStatusReport = { [weak workspace] in workspace?.handleStatusReport(paneIDText: $0, body: $1) }
         self.requests = requests
         self.inbox = inbox
         self.alerts = alerts

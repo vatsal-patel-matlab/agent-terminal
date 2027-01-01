@@ -38,7 +38,8 @@ enum ShellWord {
 
     /// Quotes and backslashes go outside the quotes, because fish reads them differently inside.
     static func quoted(_ text: String) -> String {
-        "'" + text.map { $0 == "'" || $0 == "\\" ? "'\\\($0)'" : String($0) }.joined() + "'"
+        // Not by character: an accent after a quote would hide the quote.
+        "'" + text.unicodeScalars.map { $0 == "'" || $0 == "\\" ? "'\\\($0)'" : String($0) }.joined() + "'"
     }
 
     private static func endsWord(_ character: Character) -> Bool {

@@ -13,7 +13,7 @@ public struct PaneAgent: Equatable, Sendable {
     }
 
     public private(set) var status: AgentStatus
-    private var ownerSession: String?
+    public private(set) var ownerSession: String?
     private var lastEndedSession: String?
     /// Subagents can wait at the same time. The value is what each one waits for.
     private var waiters: [Waiter: AgentStatus] = [:]

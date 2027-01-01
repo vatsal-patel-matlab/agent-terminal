@@ -11,6 +11,7 @@ struct AgentRailView: View {
             header
             if model.continueBanner { continueLine }
             list
+            if !model.limits.isEmpty { AccountLimitsView(accounts: model.limits) }
             if !model.empty {
                 Button(action: actions.newTask) {
                     HStack {

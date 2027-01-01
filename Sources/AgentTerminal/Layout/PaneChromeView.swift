@@ -33,6 +33,7 @@ struct PaneGitBarState {
     var sharedWith: String?
     var inGitFolder: Bool
     var visible: Bool
+    var context: ContextUsage?
 }
 
 /// The rounded card around one terminal.
@@ -173,7 +174,7 @@ final class PaneChromeView: NSView {
         )
         gitBar.update(
             status: git.status, commitsAhead: git.commitsAhead, sharedWith: git.sharedWith,
-            inGitFolder: git.visible && git.inGitFolder
+            inGitFolder: git.visible && git.inGitFolder, context: git.context
         )
         needsLayout = true
     }

@@ -100,7 +100,7 @@ extension DashboardController {
             mark: mark(row),
             name: row.name, project: row.project, nowLine: row.nowLine, nowTone: tone,
             pulse: pulse, waitLine: row.waitLine, metaLine: metaLine(row), timeText: timeText(row), selected: selected,
-            isFinished: isFinished(row)
+            isFinished: isFinished(row), context: row.pane.flatMap(workspace.context(of:))
         )
     }
 

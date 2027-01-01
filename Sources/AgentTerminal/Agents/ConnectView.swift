@@ -17,7 +17,8 @@ struct ConnectItem: Identifiable {
         case .success(let prepared) where !prepared.writes: return connecting ? "Already connected" : "Not connected"
         case .success(let prepared):
             let backup = prepared.backupFileName.map { "Backup: \($0)" } ?? "No backup, because the file is new."
-            return connecting && prepared.state == .outdated ? "Our old entries will be replaced. \(backup)" : backup
+            let old = connecting && prepared.state == .outdated ? "Our old entries will be replaced." : nil
+            return [prepared.statusLine.note(connecting: connecting), old, backup].compactMap { $0 }.joined(separator: "\n")
         }
     }
 }
@@ -107,15 +108,42 @@ struct ConnectView: View {
 extension ClaudeHooks {
     static func changeText(connecting: Bool) -> String {
         connecting
-            ? "These entries will be added to each ticked file. Nothing else in it changes."
+            ? "These entries and the status line will be set in each ticked file. Nothing else in it changes."
             : "These entries, whose command contains \(AgentTerminalHook.marker), will be removed from each ticked file."
     }
 
     static func entryText(connecting: Bool) -> String {
-        entries.map { entry in
+        let hooks = entries.map { entry in
             let event = entry.matcher.map { "\(entry.event) (matcher \($0))" } ?? entry.event
             return connecting ? "\(event)\n\(entry.command)\n" : event
-        }.joined(separator: "\n")
+        }
+        return (hooks + (connecting ? ClaudeStatusLine.entryTexts : ["statusLine (only our part)"])).joined(separator: "\n")
+    }
+}
+
+extension ClaudeStatusLine {
+    static var entryTexts: [String] {
+        [
+            "statusLine, when you have your own\n\(command(running: "YOUR COMMAND"))\n",
+            "statusLine, when you have none\n\(command(running: ""))\n",
+        ]
+    }
+}
+
+extension ClaudeStatusLine.Kind {
+    /// What happens to the status line of this account.
+    func note(connecting: Bool) -> String? {
+        switch (self, connecting) {
+        case (.none, true): return "Status line: you have none, so ours is added. It shows how full the context is, only in this app."
+        case (.own, true), (.wrapped, true):
+            return "Status line: yours goes on as before. Our command runs around it and gives the app a copy of its input, for usage."
+        case (.added, true): return "Status line: ours shows how full the context is."
+        case (.unknown, true): return "Status line: it has an unknown form, so it stays as it is and usage is not shown."
+        case (.wrapped, false): return "Status line: your own command is put back exactly."
+        case (.added, false): return "Status line: ours is removed."
+        case (.unknown, false): return "Status line: it was changed by somebody else, so it stays as it is."
+        case (.none, false), (.own, false): return nil
+        }
     }
 }
 
