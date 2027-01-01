@@ -10,9 +10,9 @@ final class DashboardHostView: NSView {
         window?.makeFirstResponder(content)
     }
 
-    func show(model: DashboardModelView, actions: DashboardActions, reviewBox: ViewBox, terminalBox: ViewBox) {
+    func show(model: DashboardModelView, actions: DashboardActions, reviewBox: ViewBox, terminalBox: ViewBox, browserBox: ViewBox) {
         let hosting = NSHostingView(rootView: DashboardView(
-            model: model, actions: actions, reviewBox: reviewBox, terminalBox: terminalBox
+            model: model, actions: actions, reviewBox: reviewBox, terminalBox: terminalBox, browserBox: browserBox
         ))
         // The window decides the size, never the text of an agent.
         hosting.sizingOptions = []

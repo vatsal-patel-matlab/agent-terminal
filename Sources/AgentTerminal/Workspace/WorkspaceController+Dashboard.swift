@@ -37,8 +37,8 @@ extension WorkspaceController {
         guard dashboardVisible, event.window === window else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags == .command, let dashboard else { return false }
-        // On the changes page, Command+Return belongs to the comment.
-        if dashboard.model.shownPage == .changes, event.keyCode != Self.oKey { return false }
+        // On the other pages, Command+Return belongs to the comment or to the web page.
+        if dashboard.model.shownPage != .conversation, event.keyCode != Self.oKey { return false }
         // While you type in the terminal, these keys belong to Claude, not to a request.
         let isTyping = typingSession != nil
         switch event.keyCode {

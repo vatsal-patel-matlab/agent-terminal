@@ -4,6 +4,8 @@ import SwiftUI
 enum GitPanelPage {
     case worktrees
     case review
+    /// Only when the user turned it on.
+    case browser
 }
 
 /// Right-side panel in the main window. Width is kept by the parent.
@@ -16,6 +18,8 @@ final class GitPanelView: NSView {
 
     let worktrees = WorktreeListView()
     private let review: ReviewPanelView
+    let browserBox = ViewBox()
+    var showsBrowser = false { didSet { tabs.rootView = pageTabs; needsLayout = true } }
     private let resizeEdge = PanelResizeEdge()
 
     private lazy var tabs = NSHostingView(rootView: pageTabs)
@@ -44,11 +48,11 @@ final class GitPanelView: NSView {
         layer?.borderColor = Theme.hairline.cgColor
         hairline.wantsLayer = true
         hairline.layer?.backgroundColor = Theme.hairline.cgColor
-        [tabs, fillButton, closeButton, hairline, worktrees, review, resizeEdge].forEach(addSubview)
+        [tabs, fillButton, closeButton, hairline, worktrees, review, browserBox, resizeEdge].forEach(addSubview)
         show(page: page)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Git panel")
+        setAccessibilityLabel("Changes, worktrees and browser")
     }
 
     @available(*, unavailable)
@@ -58,6 +62,7 @@ final class GitPanelView: NSView {
         self.page = page
         worktrees.isHidden = page != .worktrees
         review.isHidden = page != .review
+        browserBox.isHidden = page != .browser
         tabs.rootView = pageTabs
         needsLayout = true
     }
@@ -75,7 +80,7 @@ final class GitPanelView: NSView {
                 .init(id: .review, title: "Changes"),
                 // One is only the project folder itself.
                 .init(id: .worktrees, title: "Worktrees", count: worktreeCount > 1 ? worktreeCount : 0),
-            ],
+            ] + (showsBrowser ? [.init(id: .browser, title: "Browser")] : []),
             selected: page, select: { [weak self] in self?.onSelectPage?($0) }
         )
     }
@@ -95,6 +100,7 @@ final class GitPanelView: NSView {
         hairline.frame = NSRect(x: 0, y: bounds.height - header, width: bounds.width, height: 1)
         let body = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - header))
         worktrees.frame = body
+        browserBox.frame = body
         if review.superview === self { review.frame = body }
         resizeEdge.frame = NSRect(x: 0, y: 0, width: PanelResizeEdge.width, height: bounds.height)
     }

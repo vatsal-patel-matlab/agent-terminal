@@ -42,16 +42,21 @@ private func http(_ status: String, _ body: String) -> String {
     "HTTP/1.1 \(status)\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 }
 
+/// At the start of a session the app tells Claude about its browser.
+private func givesContext(_ entry: ClaudeHooks.Entry) -> Bool {
+    entry.event == "SessionStart"
+}
+
 @Test(arguments: ClaudeHooks.entries.indices)
 func onlyAnsweringHooksPrintTheReply(index: Int) throws {
     let entry = ClaudeHooks.entries[index]
     let result = try run(entry, reply: http("200 OK", "{\"a\":1}"))
-    #expect(result.output == (canAnswer(entry) ? "{\"a\":1}" : ""))
+    #expect(result.output == (canAnswer(entry) || givesContext(entry) ? "{\"a\":1}" : ""))
     #expect(result.status == 0)
 }
 
 @Test func theHookIsSilentWithoutTheAppAndAfterAnError() throws {
-    for entry in ClaudeHooks.entries where canAnswer(entry) || entry.event == "Stop" {
+    for entry in ClaudeHooks.entries where canAnswer(entry) || givesContext(entry) || entry.event == "Stop" {
         for reply in [nil, http("400 Bad Request", "oops"), http("200 OK", "")] {
             let result = try run(entry, reply: reply)
             #expect(result.output.isEmpty)

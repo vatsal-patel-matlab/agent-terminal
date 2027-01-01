@@ -13,7 +13,10 @@ private final class Practice {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("agent-dashboard-\(UUID().uuidString)")
 
     init() throws {
-        workspace = WorkspaceController(store: store, socketPath: nil, accounts: try PracticeHome().accounts)
+        let home = try PracticeHome()
+        workspace = WorkspaceController(
+            store: store, socketPath: nil, accounts: home.accounts, browserSettings: home.browserSettings
+        )
         requests = RequestController(store: store, isOnScreen: { _ in false })
         dashboard = DashboardController(
             workspace: workspace, requests: requests, taskPath: folder.appendingPathComponent(TaskFile.fileName)

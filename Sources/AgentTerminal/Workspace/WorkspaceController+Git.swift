@@ -74,7 +74,7 @@ extension WorkspaceController: GitPaneSource {
     /// The other page of an open panel is shown, the same one is closed.
     func toggleGitPanel(page: GitPanelPage = .review) {
         if dashboardVisible {
-            dashboard?.toggleChanges()
+            dashboard?.toggle(page: page == .browser ? .browser : .changes)
             return
         }
         if gitPanelVisible, gitPanel.page == page { hideGitPanel() } else { showGitPanel(page: page) }
@@ -95,7 +95,7 @@ extension WorkspaceController: GitPaneSource {
     /// Nothing here ever closes the Agents page.
     func showGitPanel(page: GitPanelPage) {
         if dashboardVisible {
-            dashboard?.show(page: .changes)
+            dashboard?.show(page: page == .browser ? .browser : .changes)
             return
         }
         gitPanelVisible = true
@@ -107,6 +107,7 @@ extension WorkspaceController: GitPaneSource {
         switch page {
         case .worktrees: gitPanel.worktrees.focus()
         case .review: review.panel.focusFiles()
+        case .browser: browser?.focus()
         }
     }
 
@@ -174,6 +175,7 @@ extension WorkspaceController: GitPaneSource {
         gitPanelFillConstraint?.isActive = gitPanelFillsWindow
         gitPanel.setFillsWindow(gitPanelFillsWindow)
         if !gitPanel.isHidden { gitPanel.takeReview() }
+        placeBrowser()
     }
 
     private func resizeGitPanel(to width: CGFloat) {

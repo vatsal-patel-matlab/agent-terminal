@@ -4,6 +4,7 @@ public struct HookRequestReader {
     public enum Result: Equatable, Sendable {
         case needMore
         case complete(paneID: String, body: Data, canAnswer: Bool)
+        case browser(paneID: String, body: Data)
         case bad(status: Int)
     }
 
@@ -45,7 +46,8 @@ public struct HookRequestReader {
         guard parts.count >= 2 else {
             return .bad(status: 400)
         }
-        guard parts[0] == "POST", parts[1] == AgentTerminalHook.requestPath else {
+        let isBrowser = parts[1] == AgentTerminalHook.browserPath
+        guard parts[0] == "POST", isBrowser || parts[1] == AgentTerminalHook.requestPath else {
             return .bad(status: 400)
         }
 
@@ -93,6 +95,7 @@ public struct HookRequestReader {
         }
         let bodyEnd = buffer.index(bodyStart, offsetBy: length)
         let body = Data(buffer[bodyStart..<bodyEnd])
+        if isBrowser { return .browser(paneID: paneID, body: body) }
         return .complete(paneID: paneID, body: body, canAnswer: canAnswer)
     }
 

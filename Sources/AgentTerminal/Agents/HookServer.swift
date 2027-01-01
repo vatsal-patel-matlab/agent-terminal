@@ -40,6 +40,8 @@ final class HookReply: @unchecked Sendable {
 final class HookServer {
     /// Called on the main thread with a complete request.
     var onRequest: ((String, Data, Bool, HookReply) -> Void)?
+    /// A command for the browser of a pane. Also on the main thread.
+    var onBrowserRequest: ((String, Data, HookReply) -> Void)?
     private let queue = DispatchQueue(label: "dev.agentterminal.hooks")
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: HookConnection] = [:]
@@ -234,26 +236,32 @@ private final class HookConnection {
         case .needMore:
             receive()
         case .complete(let paneID, let body, let canAnswer):
-            let reply = HookReply { [weak self] body in
-                self?.queue.async { self?.write(status: 200, body: body) }
-            }
-            self.reply = reply
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                MainActor.assumeIsolated {
-                    self.server?.onRequest?(paneID, body, canAnswer, reply)
-                    if !reply.isHeld {
-                        reply.send(Data())
-                    }
-                }
-                self.queue.async {
-                    if reply.isHeld {
-                        self.beginHold(reply)
-                    }
-                }
-            }
+            deliver { $0.onRequest?(paneID, body, canAnswer, $1) }
+        case .browser(let paneID, let body):
+            deliver { $0.onBrowserRequest?(paneID, body, $1) }
         case .bad(let status):
             write(status: status, body: Data())
+        }
+    }
+
+    private func deliver(_ request: @escaping (HookServer, HookReply) -> Void) {
+        let reply = HookReply { [weak self] body in
+            self?.queue.async { self?.write(status: 200, body: body) }
+        }
+        self.reply = reply
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                if let server = self.server { request(server, reply) }
+                if !reply.isHeld {
+                    reply.send(Data())
+                }
+            }
+            self.queue.async {
+                if reply.isHeld {
+                    self.beginHold(reply)
+                }
+            }
         }
     }
 

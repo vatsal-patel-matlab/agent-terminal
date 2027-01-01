@@ -1,7 +1,7 @@
 import AgentCore
 import SwiftUI
 
-/// Who it is, its two pages, and how far its branch is.
+/// Who it is, its pages, and how far its branch is.
 struct DeskHeader: View {
     @ObservedObject var model: DashboardModelView
     let detail: DashboardDetail
@@ -14,12 +14,12 @@ struct DeskHeader: View {
                 Spacer(minLength: 0)
                 buttons
             }
-            if let worktree = detail.worktree {
+            if detail.worktree != nil || model.showsBrowser {
                 HStack(spacing: 14) {
                     tabs
-                    way(worktree)
+                    if let worktree = detail.worktree { way(worktree) }
                     Spacer(minLength: 0)
-                    if let action = worktree.step.action, action != .startClaude {
+                    if let action = detail.worktree?.step.action, action != .startClaude {
                         NextStepButton(action: action, press: actions.nextStep, shortcut: "⇧⌘M").fixedSize()
                     }
                 }
@@ -55,13 +55,14 @@ struct DeskHeader: View {
 
     private var tabs: some View {
         PageTabs(items: pages, selected: model.shownPage, select: actions.showPage)
-            .help("⇧⌘R switches between them")
+            .help(model.showsBrowser ? "⇧⌘R shows the changes, ⇧⌘B the browser" : "⇧⌘R switches between them")
     }
 
     private var pages: [PageTabs<DeskPage>.Item] {
         let changes = PageTabs<DeskPage>.Item(id: .changes, title: "Changes", count: detail.worktree?.changedCount ?? 0)
-        guard detail.hasConversation else { return [changes] }
-        return [.init(id: .conversation, title: detail.task == nil ? "Claude" : "Task"), changes]
+        let conversation = PageTabs<DeskPage>.Item(id: .conversation, title: detail.task == nil ? "Claude" : "Task")
+        return (detail.hasConversation ? [conversation] : []) + (detail.worktree != nil ? [changes] : [])
+            + (model.showsBrowser ? [.init(id: .browser, title: "Browser")] : [])
     }
 
     private var neighbours: some View {

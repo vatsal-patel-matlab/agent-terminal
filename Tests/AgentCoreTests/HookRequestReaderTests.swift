@@ -96,6 +96,14 @@ import Testing
     ], body: "")) == 400)
 }
 
+@Test func browserCommandsAreKeptApartFromHooks() {
+    var reader = HookRequestReader()
+    let result = reader.append(request(path: AgentTerminalHook.browserPath, headers: [
+        "X-Agent-Tab": "pane", "X-Agent-Can-Answer": "1", "Content-Length": "4",
+    ], body: "read"))
+    #expect(result == .browser(paneID: "pane", body: Data("read".utf8)))
+}
+
 @Test func rejectsEndlessHeaders() {
     let junk = Data(repeating: 65, count: AgentTerminalHook.maxHeaderBytes + 1)
     var reader = HookRequestReader()

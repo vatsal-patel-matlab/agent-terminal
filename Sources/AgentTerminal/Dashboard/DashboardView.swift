@@ -8,6 +8,7 @@ struct DashboardView: View {
     let actions: DashboardActions
     let reviewBox: ViewBox
     let terminalBox: ViewBox
+    let browserBox: ViewBox
     @FocusState private var listFocused: Bool
 
     var body: some View {
@@ -21,7 +22,7 @@ struct DashboardView: View {
                     .focused($listFocused)
                     .onMoveCommand(perform: move)
                     .onListKeys([.return], isFocused: listFocused) { _, _ in enterTerminal() }
-                AgentDeskView(model: model, actions: actions, reviewBox: reviewBox, terminalBox: terminalBox)
+                AgentDeskView(model: model, actions: actions, reviewBox: reviewBox, terminalBox: terminalBox, browserBox: browserBox)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(Theme.raised))
                     .clipShape(RoundedRectangle(cornerRadius: Theme.paneRadius))

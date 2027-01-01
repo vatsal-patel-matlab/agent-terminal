@@ -58,6 +58,10 @@ extension WorkspaceController: TabStripViewDelegate {
         splitDown()
     }
 
+    func tabStripViewDidRequestBrowser(_ view: TabStripView) {
+        toggleBrowser()
+    }
+
     func tabStripViewDidRequestAgents(_ view: TabStripView) {
         toggleDashboard()
     }

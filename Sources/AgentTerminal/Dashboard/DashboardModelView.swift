@@ -119,6 +119,8 @@ enum DeskPage: Hashable {
     /// The terminal in which Claude runs, or the text of a waiting task.
     case conversation
     case changes
+    /// The same browser for every agent. Only when the user turned it on.
+    case browser
 }
 
 struct DashboardActions {
@@ -161,6 +163,7 @@ final class DashboardModelView: ObservableObject {
     @Published var allowLocked = false
     /// What the user chose last. It stays when another agent is chosen.
     @Published var page: DeskPage = .conversation
+    @Published var showsBrowser = false
     @Published var showsTryIt = false
     @Published var tryCommand = ""
     /// Counts up each time the page opens, so the list gets the keyboard.
@@ -177,10 +180,12 @@ final class DashboardModelView: ObservableObject {
     }
 
     /// What the chosen row can show: no changes outside Git, no conversation without an agent.
+    /// The browser belongs to no agent, so it is always there.
     var shownPage: DeskPage {
         guard let detail else { return .conversation }
+        if page == .browser, showsBrowser { return .browser }
         if !detail.hasConversation { return .changes }
-        return detail.worktree == nil ? .conversation : page
+        return detail.worktree == nil || page == .browser ? .conversation : page
     }
 
     func syncInbox() {

@@ -6,6 +6,10 @@ import AppKit
 final class WorkspaceController: NSObject {
     var model = WorkspaceModel()
     var sessions: [PaneID: TerminalPaneSession] = [:]
+    var browser: BrowserPage?
+    var browserTurn = BrowserTurn()
+    let browserSettings: BrowserSettings
+    var showSettings: () -> Void = {}
     private var keyboardPane: PaneID?
     /// Called with the panes the user can see now.
     var onLookedAt: (([PaneID]) -> Void)?
@@ -71,7 +75,8 @@ final class WorkspaceController: NSObject {
         FileManager.default.homeDirectoryForCurrentUser.path
     }
 
-    init(store: AgentStore, socketPath: String?, accounts: ClaudeAccounts) {
+    init(store: AgentStore, socketPath: String?, accounts: ClaudeAccounts, browserSettings: BrowserSettings) {
+        self.browserSettings = browserSettings
         self.store = store
         self.accounts = accounts
         self.socketPath = socketPath
@@ -118,6 +123,7 @@ final class WorkspaceController: NSObject {
         gitPanelWidthConstraint?.isActive = true
         gitPanelFillConstraint = gitPanel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Theme.paneGap)
         connectGitPanel()
+        connectBrowser()
     }
 
     /// Opens the first tab, or one tab for each folder that the app was started with.

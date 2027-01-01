@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var store: AgentStore?
     private var updates: UpdateController?
     private var updatePopover: UpdatePopover?
+    private var settingsWindow: SettingsWindow?
     private var pendingChange: StatusChange?
     private var handlingHook = false
     /// Folders that arrived before the window was ready.
@@ -60,7 +61,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ),
             defaults: .standard
         )
-        let workspace = WorkspaceController(store: store, socketPath: hookServer.socketPath, accounts: accounts)
+        let browserSettings = BrowserSettings(defaults: .standard)
+        let workspace = WorkspaceController(
+            store: store, socketPath: hookServer.socketPath, accounts: accounts, browserSettings: browserSettings
+        )
+        let settingsWindow = SettingsWindow(browser: browserSettings)
+        self.settingsWindow = settingsWindow
+        workspace.showSettings = { settingsWindow.show() }
         self.workspace = workspace
         workspace.attach(to: window)
         let monitor = RepositoryMonitor(runner: .shared, store: store, panes: workspace)
@@ -174,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 workspace?.gitHook(pane: pane, event: event)
                 workspace?.rememberLastMessage(pane: pane, event: event)
                 workspace?.handleDashboardHook(pane: pane, event: event)
+                workspace?.introduceBrowser(to: event, reply: reply)
             }
             self?.handlingHook = false
             if let change = self?.pendingChange {
@@ -185,6 +193,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else if let pane = PaneID(uuidString: paneID), let store, requests?.oldest(in: pane) != nil {
                 alerts?.showNext(in: pane, status: store.status(of: pane), text: nil)
             }
+        }
+        hookServer.onBrowserRequest = { [weak workspace] paneID, body, reply in
+            workspace?.handleBrowserRequest(paneIDText: paneID, body: body, reply: reply)
         }
         self.requests = requests
         self.inbox = inbox
