@@ -18,6 +18,11 @@ public enum AgentStatus: Equatable, Sendable {
         }
     }
 
+    /// Its turn is over, so a prompt can go in now.
+    public var isReadyForPrompt: Bool {
+        self == .ready || self == .done
+    }
+
     public var isWaitingOrAsking: Bool {
         self == .waitingPermission || self == .askingQuestion
     }

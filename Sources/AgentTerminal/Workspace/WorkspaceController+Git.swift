@@ -238,15 +238,19 @@ extension WorkspaceController: GitPaneSource {
 
     /// Now if Claude is ready, into its queue if it is busy. False when neither worked.
     func deliver(_ text: String, to pane: PaneID) -> Bool {
-        let situation = promptSituation(of: pane)
-        if trySendPrompt(text, to: pane) { return true }
-        if situation.status.isMidTurn {
-            guard let problem = queue.add(text, to: pane) else { return true }
-            showGitNotice(QueueText.message(for: problem))
-        } else {
-            showGitNotice(PromptRule.reason(text, in: situation) ?? PromptProblem.notReady)
-        }
+        guard let problem = deliveryProblem(text, to: pane) else { return true }
+        showGitNotice(problem)
         return false
+    }
+
+    /// Delivers the text the same way. Nil when it worked, else why not.
+    func deliveryProblem(_ text: String, to pane: PaneID) -> String? {
+        let situation = promptSituation(of: pane)
+        if trySendPrompt(text, to: pane) { return nil }
+        guard situation.status.isMidTurn else {
+            return PromptRule.reason(text, in: situation) ?? PromptProblem.notReady
+        }
+        return queue.add(text, to: pane).map(QueueText.message)
     }
 
     func askClaude(_ text: String, in path: String) {

@@ -103,7 +103,9 @@ public indirect enum SavedPaneTree: Codable, Equatable, Sendable {
     }
 }
 
-public struct SavedLayout: Codable, Equatable, Sendable {
+public struct SavedLayout: SavedItem, Equatable {
+    public static let fileName = "layouts.json"
+
     public var name: String
     public var tree: SavedPaneTree
 

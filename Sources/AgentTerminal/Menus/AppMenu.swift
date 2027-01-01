@@ -9,6 +9,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     private let palette: CommandPalette
     let accountMenu = NSMenu()
     let layoutMenu = NSMenu()
+    let promptMenu = NSMenu()
 
     init(
         workspace: WorkspaceController, claudeConnection: ClaudeConnection, inbox: InboxPanel,
@@ -22,6 +23,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
         super.init()
         accountMenu.delegate = self
         layoutMenu.delegate = self
+        promptMenu.delegate = self
     }
 
     /// macOS calls this each time a menu opens.
@@ -35,11 +37,27 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
         if menuItem.action == #selector(resumeClaude(_:)) { return workspace.mayResumeFocusedPane }
         if menuItem.action == #selector(reopenClosedTab(_:)) { return workspace.mayReopenClosedTab }
         if menuItem.action == #selector(saveLayout(_:)) { return workspace.maySaveLayout }
+        if menuItem.action == #selector(sendSavedPrompt(_:)) { return workspace.chosenAgent != nil }
+        if menuItem.action == #selector(copyLastAnswer(_:)) { return workspace.lastAnswer != nil }
+        if menuItem.action == #selector(sendToSeveral(_:)) { return workspace.hasAgents }
         return true
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.items = menu === layoutMenu ? layoutItems() : accountItems()
+        switch menu {
+        case layoutMenu:
+            menu.items = savedItems(
+                of: workspace.layouts, noun: "Layout", open: #selector(openLayout(_:)),
+                save: #selector(saveLayout(_:)), delete: #selector(deleteLayout(_:))
+            )
+        case promptMenu:
+            menu.items = savedItems(
+                of: workspace.prompts, noun: "Prompt", open: #selector(sendSavedPrompt(_:)),
+                save: #selector(savePrompt(_:)), delete: #selector(deletePrompt(_:))
+            )
+        default:
+            menu.items = accountItems()
+        }
     }
 
     private func accountItems() -> [NSMenuItem] {
@@ -53,24 +71,25 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
         }
     }
 
-    private func layoutItems() -> [NSMenuItem] {
-        let names = workspace.layouts?.all.map(\.name) ?? []
-        var items = names.map { layoutItem($0, name: $0, action: #selector(openLayout(_:))) }
-        if workspace.layouts?.isUnreadable == true {
+    /// The saved items by name, then save and delete. `noun` is "Layout" or "Prompt".
+    private func savedItems<Item>(
+        of library: SavedItemLibrary<Item>?, noun: String, open: Selector, save: Selector, delete: Selector
+    ) -> [NSMenuItem] {
+        let names = library?.all.map(\.name) ?? []
+        var items = names.map { savedItem($0, name: $0, action: open) }
+        if library?.isUnreadable == true {
             // Without an action it is only a line of text.
-            items.append(NSMenuItem(title: "The saved layouts cannot be read", action: nil, keyEquivalent: ""))
+            items.append(NSMenuItem(title: "The saved \(noun.lowercased())s cannot be read", action: nil, keyEquivalent: ""))
         }
         if !items.isEmpty { items.append(.separator()) }
-        items.append(layoutItem("Save Layout…", name: nil, action: #selector(saveLayout(_:))))
+        items.append(savedItem("Save \(noun)…", name: nil, action: save))
         guard !names.isEmpty else { return items }
-        let delete = NSMenuItem(title: "Delete Layout", action: nil, keyEquivalent: "")
         let deleteMenu = NSMenu()
-        deleteMenu.items = names.map { layoutItem("Delete \($0)…", name: $0, action: #selector(deleteLayout(_:))) }
-        delete.submenu = deleteMenu
-        return items + [delete]
+        deleteMenu.items = names.map { savedItem("Delete \($0)…", name: $0, action: delete) }
+        return items + [AppMenu.submenuItem("Delete \(noun)", menu: deleteMenu)]
     }
 
-    private func layoutItem(_ title: String, name: String?, action: Selector) -> NSMenuItem {
+    private func savedItem(_ title: String, name: String?, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
         item.representedObject = name
@@ -79,7 +98,11 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
 
     /// What is new since the last look is in the list the next time.
     func menuWillOpen(_ menu: NSMenu) {
-        if menu === layoutMenu { workspace.layouts?.refresh() } else { workspace.accounts.refreshIfOld() }
+        switch menu {
+        case layoutMenu: workspace.layouts?.refresh()
+        case promptMenu: workspace.prompts?.refresh()
+        default: workspace.accounts.refreshIfOld()
+        }
     }
 
     /// Otherwise macOS builds the list for every shortcut that is pressed.
@@ -92,10 +115,15 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
         workspace.openClaude(workspace.accounts.account(in: sender.representedObject as? String))
     }
 
-    @objc func openLayout(_ sender: NSMenuItem) { layoutName(of: sender).map(workspace.openLayout) }
-    @objc func deleteLayout(_ sender: NSMenuItem) { layoutName(of: sender).map(workspace.deleteLayout) }
+    @objc func openLayout(_ sender: NSMenuItem) { savedName(of: sender).map(workspace.openLayout) }
+    @objc func deleteLayout(_ sender: NSMenuItem) { savedName(of: sender).map(workspace.deleteLayout) }
     @objc func saveLayout(_ sender: Any?) { workspace.presentSaveLayout() }
-    private func layoutName(of item: NSMenuItem) -> String? { item.representedObject as? String }
+    @objc func sendSavedPrompt(_ sender: NSMenuItem) { savedName(of: sender).map(workspace.sendSavedPrompt) }
+    @objc func deletePrompt(_ sender: NSMenuItem) { savedName(of: sender).map(workspace.deletePrompt) }
+    @objc func savePrompt(_ sender: Any?) { workspace.presentSavePrompt() }
+    @objc func copyLastAnswer(_ sender: Any?) { workspace.copyLastAnswer() }
+    @objc func sendToSeveral(_ sender: Any?) { workspace.presentSendToSeveral() }
+    private func savedName(of item: NSMenuItem) -> String? { item.representedObject as? String }
 
     @objc func resumeClaude(_ sender: Any?) { workspace.resumeClaude(in: workspace.model.focusedPane) }
     @objc func openClaude(_ sender: Any?) { workspace.openClaude(workspace.accounts.chosen) }
@@ -158,7 +186,7 @@ enum AppMenu {
         appMenu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         mainMenu.addItem(makeShellMenu(menuTarget: menuTarget))
-        mainMenu.addItem(makeEditMenu())
+        mainMenu.addItem(makeEditMenu(menuTarget: menuTarget))
         mainMenu.addItem(makeViewMenu(menuTarget: menuTarget))
         mainMenu.addItem(makeWindowMenu())
 
@@ -180,6 +208,7 @@ enum AppMenu {
         menu.addItem(targetItem(menuTarget, title: "Split Right", action: #selector(AppMenuTarget.splitRight(_:)), key: "d"))
         menu.addItem(targetItem(menuTarget, title: "Split Down", action: #selector(AppMenuTarget.splitDown(_:)), key: "D", modifiers: [.command, .shift]))
         menu.addItem(submenuItem("Layouts", menu: menuTarget.layoutMenu))
+        menu.addItem(submenuItem("Saved Prompts", menu: menuTarget.promptMenu))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(arrowItem(menuTarget, title: "Focus Pane Left", action: #selector(AppMenuTarget.focusLeft(_:)), arrow: .left))
         menu.addItem(arrowItem(menuTarget, title: "Focus Pane Right", action: #selector(AppMenuTarget.focusRight(_:)), arrow: .right))
@@ -188,7 +217,7 @@ enum AppMenu {
         return item
     }
 
-    private static func makeEditMenu() -> NSMenuItem {
+    private static func makeEditMenu(menuTarget: AppMenuTarget) -> NSMenuItem {
         let item = NSMenuItem()
         let menu = NSMenu(title: "Edit")
         item.submenu = menu
@@ -198,6 +227,7 @@ enum AppMenu {
         menu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        menu.addItem(targetItem(menuTarget, title: "Copy Claude's Last Answer", action: #selector(AppMenuTarget.copyLastAnswer(_:)), key: "L", modifiers: [.command, .shift]))
         menu.addItem(withTitle: "Select All", action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
         menu.addItem(NSMenuItem.separator())
         let findAction = Selector("performFindPanelAction:")
@@ -229,6 +259,7 @@ enum AppMenu {
         menu.addItem(targetItem(menuTarget, title: "Next Waiting Agent", action: #selector(AppMenuTarget.nextWaitingAgent(_:)), key: "A", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Inbox", action: #selector(AppMenuTarget.showInbox(_:)), key: "I", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Add to Prompt Queue", action: #selector(AppMenuTarget.addToQueue(_:)), key: "\r", modifiers: [.command, .shift]))
+        menu.addItem(targetItem(menuTarget, title: "Send to Several Agents…", action: #selector(AppMenuTarget.sendToSeveral(_:)), key: "E", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Changes", action: #selector(AppMenuTarget.toggleGitPanel(_:)), key: "R", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Worktrees", action: #selector(AppMenuTarget.toggleWorktrees(_:)), key: "r", modifiers: [.command, .option]))
         menu.addItem(targetItem(menuTarget, title: "Browser", action: #selector(AppMenuTarget.toggleBrowser(_:)), key: "B", modifiers: [.command, .shift]))
@@ -267,7 +298,7 @@ enum AppMenu {
         return item
     }
 
-    private static func submenuItem(_ title: String, menu: NSMenu) -> NSMenuItem {
+    static func submenuItem(_ title: String, menu: NSMenu) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.submenu = menu
         return item

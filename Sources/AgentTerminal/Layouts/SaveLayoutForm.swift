@@ -1,40 +1,5 @@
 import AgentCore
-import AppKit
 import SwiftUI
-
-/// Asks for the name of a layout and what each of its terminals runs first.
-@MainActor
-final class SaveLayoutSheet {
-    private var sheet: NSWindow?
-    private weak var parent: NSWindow?
-
-    func present(
-        on window: NSWindow, rows: [SaveLayoutModel.Row], takenNames: Set<String>,
-        onSave: @escaping (String, [SaveLayoutModel.Row]) -> Void
-    ) {
-        close()
-        parent = window
-        let model = SaveLayoutModel(rows: rows, takenNames: takenNames)
-        let form = SaveLayoutForm(
-            model: model,
-            onSave: { [weak self] in
-                self?.close()
-                onSave(model.trimmedName, model.rows)
-            },
-            onCancel: { [weak self] in self?.close() }
-        )
-        let sheet = NSWindow(contentViewController: NSHostingController(rootView: form))
-        sheet.styleMask = [.titled]
-        self.sheet = sheet
-        window.beginSheet(sheet)
-    }
-
-    private func close() {
-        guard let sheet, let parent else { return }
-        parent.endSheet(sheet)
-        self.sheet = nil
-    }
-}
 
 @MainActor
 final class SaveLayoutModel: ObservableObject {
@@ -59,7 +24,8 @@ final class SaveLayoutModel: ObservableObject {
     var replaces: Bool { takenNames.contains(trimmedName) }
 }
 
-private struct SaveLayoutForm: View {
+/// Asks for the name of a layout and what each of its terminals runs first.
+struct SaveLayoutForm: View {
     private static let rowHeight: CGFloat = 62
     private static let rowsShown = 5
 

@@ -70,7 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         workspace.attachTextSize(textSize)
         let tabSettings = TabSettings(defaults: .standard)
         workspace.tabMemory = TabMemory(url: PrivateFile.inSupportFolder(SavedWorkspace.fileName), settings: tabSettings)
-        workspace.layouts = LayoutLibrary(url: PrivateFile.inSupportFolder(LayoutFile.fileName))
+        workspace.layouts = SavedItemLibrary()
+        workspace.prompts = SavedItemLibrary()
         let keepAwake = KeepAwake(store: store, defaults: .standard)
         self.keepAwake = keepAwake
         let settingsWindow = SettingsWindow(

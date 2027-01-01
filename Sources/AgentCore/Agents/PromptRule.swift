@@ -22,7 +22,7 @@ public enum PromptRule {
 
     public static func maySend(_ text: String, in situation: Situation) -> Bool {
         situation.paneOpen
-            && (situation.status == .done || situation.status == .ready)
+            && situation.status.isReadyForPrompt
             && situation.hasRunningCommand
             && situation.bracketedPaste
             && !situation.hasUnsentText
@@ -38,7 +38,7 @@ public enum PromptRule {
 
     public static func reason(_ text: String, in situation: Situation) -> String? {
         if !situation.paneOpen { return "That tab is closed." }
-        if situation.status != .done && situation.status != .ready { return "Claude is not ready for a prompt." }
+        if !situation.status.isReadyForPrompt { return "Claude is not ready for a prompt." }
         if !situation.hasRunningCommand { return "Claude is not running in that tab." }
         if !situation.bracketedPaste { return "Claude is not ready for a prompt." }
         if situation.hasUnsentText { return "You have unsent text in this tab." }

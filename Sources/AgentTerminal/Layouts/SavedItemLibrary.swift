@@ -1,17 +1,18 @@
 import AgentCore
 import Foundation
 
-/// The saved layouts, for the menu.
+/// The saved layouts or prompts, for their menu.
 @MainActor
-final class LayoutLibrary {
-    private(set) var all: [SavedLayout] = []
+final class SavedItemLibrary<Item: SavedItem> {
+    private(set) var all: [Item] = []
     private(set) var isUnreadable = false
     let path: String
-    private let file: LayoutFile
+    private let file: SavedItemFile<Item>
 
-    init(url: URL) {
+    init() {
+        let url = PrivateFile.inSupportFolder(Item.fileName)
         path = url.path
-        file = LayoutFile(url: url)
+        file = SavedItemFile(url: url)
         refresh()
     }
 
@@ -20,8 +21,8 @@ final class LayoutLibrary {
     }
 
     /// False when the file could not be read or written. Then it is as it was.
-    func save(_ layout: SavedLayout) async -> Bool {
-        await run { try await $0.save(layout) }
+    func save(_ item: Item) async -> Bool {
+        await run { try await $0.save(item) }
     }
 
     func delete(_ name: String) async -> Bool {
@@ -29,14 +30,14 @@ final class LayoutLibrary {
     }
 
     @discardableResult
-    private func run(_ work: (LayoutFile) async throws -> [SavedLayout]) async -> Bool {
+    private func run(_ work: (SavedItemFile<Item>) async throws -> [Item]) async -> Bool {
         do {
             all = try await work(file)
             isUnreadable = false
             return true
         } catch {
             isUnreadable = true
-            Log.layouts.error("layouts file cannot be used")
+            Log.app.error("saved items cannot be used file=\(Item.fileName, privacy: .public)")
             return false
         }
     }

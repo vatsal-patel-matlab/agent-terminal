@@ -74,6 +74,18 @@ Claude tells these numbers only to its status line, so **Connect Claude Code…*
 
 **Disconnect Claude Code…** puts your own status line back. If you update from an older version, choose **Agent Terminal > Update Claude Connection…** once.
 
+## Small things that help every day
+
+- **Reopen a closed tab:** **⇧⌘T** opens it again in the same folder, and offers to resume Claude if it was open there. The app remembers the last 10 until you quit.
+- **Saved prompts:** save what you ask often with **Shell > Saved Prompts > Save Prompt…**. Choose one there or in the command palette to send it to the agent in front. If Claude is busy, it goes to that agent's queue.
+- **Send to several agents:** **⇧⌘E** sends one prompt to all the agents that you tick. It never answers an open permission request or question.
+- **Copy Claude's last answer:** **⇧⌘L** copies the whole answer as plain text.
+- **Open a file from the terminal:** **⌘-click** a path such as `Sources/App.swift:42`. Text files open, in Cursor or VS Code at that line if you have one of them. Everything else is only shown in Finder, so a click never runs anything.
+- **Jump to the agent that needs you from any app:** **⌃⌥⌘A**. You can turn it off in Settings.
+- **Dock icon:** shows how many agents wait for you.
+- **Your Mac stays awake** while an agent works. The screen can still turn off, and closing the lid still puts it to sleep. You can turn this off in Settings.
+- **Resume Claude chats automatically:** off until you turn it on in Settings, under Tabs. Claude then opens again in your restored tabs when the app starts. Nothing is sent to it.
+
 ## Update
 
 When there is a new version, the button at the top right says **Update**. Click it to see what is new, then choose **Restart and Update** or **Update When I Quit**. The app never restarts by itself. When the app is closed, `agent-terminal update` does the same.
