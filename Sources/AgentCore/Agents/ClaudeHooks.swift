@@ -25,15 +25,28 @@ public enum ClaudeHooks {
         var timeout: Int { canAnswer ? 600 : 5 }
     }
 
+    /// Longer than curl waits for the guard's reply.
+    static let guardTimeout = 15
+
     /// Without the app, or after any error, it prints nothing. Claude then goes on as usual.
-    static func command(canAnswer: Bool) -> String {
+    /// Only the guard of a phone session fails instead, so Claude blocks the tool call.
+    /// Without `phone` the text must never change: it is compared with what users have installed.
+    static func command(canAnswer: Bool, phone: PhoneHookMark? = nil) -> String {
         let socket = "\"$\(AgentTerminalHook.socketEnvironmentKey)\""
-        let limits = canAnswer
-            ? "--fail --connect-timeout 2 --max-time 590 -H \"\(AgentTerminalHook.canAnswerHeader): 1\""
-            : "-o /dev/null --max-time 2"
+        let isGuard = phone?.isGuard == true
+        let limits: String
+        if isGuard {
+            limits = "--fail --connect-timeout 2 --max-time 10 -H \"\(AgentTerminalHook.guardHeader): 1\""
+        } else if canAnswer {
+            limits = "--fail --connect-timeout 2 --max-time 590 -H \"\(AgentTerminalHook.canAnswerHeader): 1\""
+        } else {
+            limits = "-o /dev/null --max-time 2"
+        }
+        let ending = isGuard ? "" : " || true"
+        let phoneHeader = phone.map { " -H \"\(AgentTerminalHook.phoneHeader): \($0.token)\"" } ?? ""
         return "[ -S \(socket) ] && /usr/bin/curl -q -s --noproxy '*' \(limits) --unix-socket \(socket)"
-            + " -H \"\(AgentTerminalHook.paneHeader): $\(AgentTerminalHook.paneEnvironmentKey)\" -H \"Expect:\""
-            + " --data-binary @- http://localhost\(AgentTerminalHook.requestPath) 2>/dev/null || true"
+            + " -H \"\(AgentTerminalHook.paneHeader): $\(AgentTerminalHook.paneEnvironmentKey)\"\(phoneHeader) -H \"Expect:\""
+            + " --data-binary @- http://localhost\(AgentTerminalHook.requestPath) 2>/dev/null\(ending)"
     }
 
     public static let entries: [Entry] = [

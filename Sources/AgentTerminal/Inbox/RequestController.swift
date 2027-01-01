@@ -19,6 +19,8 @@ final class RequestController {
     private let isOnScreen: (PaneID) -> Bool
     private var held = HeldRequests()
     private var replies: [HeldRequest.ID: HookReply] = [:]
+    /// You use the phone, so requests of this pane also wait while its tab is on screen.
+    var isAway: (PaneID) -> Bool = { _ in false }
     var onChange: (() -> Void)?
     var onAnswered: ((PaneID) -> Void)?
 
@@ -54,7 +56,8 @@ final class RequestController {
                 of: event, body: body,
                 in: HoldRule.Situation(
                     canAnswer: canAnswer, isAccepted: accepted != nil,
-                    isOnScreen: isOnScreen(pane), heldCount: held.list.count
+                    isOnScreen: isOnScreen(pane), heldCount: held.list.count,
+                    isAway: isAway(pane)
                 )
               )
         else { return accepted }
@@ -76,7 +79,7 @@ final class RequestController {
     }
 
     func release(_ panes: [PaneID]) {
-        for pane in panes {
+        for pane in panes where !isAway(pane) {
             release(held.takeAll(in: pane), reason: "pane on screen")
         }
     }

@@ -127,6 +127,8 @@ public struct PaneAgent: Equatable, Sendable {
         if ownerSession == event.sessionID {
             return .useTable
         }
+        // Text can arrive late, so it never makes its session the owner.
+        if case .messageDisplay = event.kind { return .ignore("other session") }
         if ownerSession == nil {
             if case .sessionEnd = event.kind {
                 return .ignore("sessionEnd with no owner")
@@ -188,7 +190,7 @@ public struct PaneAgent: Equatable, Sendable {
             lastEndedSession = event.sessionID
             ownerSession = nil
             return set(.noAgent)
-        case .unknown:
+        case .messageDisplay, .unknown:
             return .unchanged
         }
     }

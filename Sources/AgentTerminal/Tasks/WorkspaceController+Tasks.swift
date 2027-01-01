@@ -153,12 +153,17 @@ extension WorkspaceController {
         return gitMonitor?.snapshot(for: pane)?.worktreePath
     }
 
-    func launch(_ task: AgentTask, byUser: Bool) async {
-        let (folder, command) = startPlace(of: task)
+    /// `place` is for a worktree that exists already. `opened` runs before the first hook can arrive.
+    func launch(
+        _ task: AgentTask, byUser: Bool, place: (folder: String, command: String)? = nil, opened: (PaneID) -> Void = { _ in }
+    ) async {
+        let (folder, command) = place ?? startPlace(of: task)
+        let isInFolder = place != nil || command == Self.claudeCommand
         let pane = startClaude(
-            in: folder, title: task.name, command: command, worktree: command == Self.claudeCommand ? folder : task.worktreePath,
+            in: folder, title: task.name, command: command, worktree: isInFolder ? folder : task.worktreePath,
             byUser: byUser, inFront: byUser
         )
+        opened(pane)
         pendingTasks[pane] = PendingGitTask(text: task.text)
         dashboard?.tasks.markRunning(task.id, pane: pane)
         dashboard?.saveTasks()

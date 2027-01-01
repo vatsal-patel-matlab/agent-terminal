@@ -9,18 +9,21 @@ public enum HoldRule {
         public var isAccepted: Bool
         public var isOnScreen: Bool
         public var heldCount: Int
+        /// You use the phone, so nobody sees the tab even when it is on screen.
+        public var isAway: Bool
 
-        public init(canAnswer: Bool, isAccepted: Bool, isOnScreen: Bool, heldCount: Int) {
+        public init(canAnswer: Bool, isAccepted: Bool, isOnScreen: Bool, heldCount: Int, isAway: Bool = false) {
             self.canAnswer = canAnswer
             self.isAccepted = isAccepted
             self.isOnScreen = isOnScreen
             self.heldCount = heldCount
+            self.isAway = isAway
         }
     }
 
     /// What to hold, or nil when Claude must ask in the tab.
     public static func content(of event: HookEvent, body: Data, in situation: Situation) -> HeldRequest.Content? {
-        guard situation.canAnswer, situation.isAccepted, !situation.isOnScreen,
+        guard situation.canAnswer, situation.isAccepted, !situation.isOnScreen || situation.isAway,
               situation.heldCount < HeldRequests.limit
         else { return nil }
         switch event.kind {

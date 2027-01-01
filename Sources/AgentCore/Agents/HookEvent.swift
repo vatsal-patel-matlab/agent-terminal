@@ -6,6 +6,10 @@ public enum AgentTerminalHook {
     public static let paneHeader = "X-Agent-Tab"
     /// Sent only by a hook that passes our reply on to Claude.
     public static let canAnswerHeader = "X-Agent-Can-Answer"
+    /// Carries a phone session's token.
+    public static let phoneHeader = "X-Agent-Phone"
+    /// Sent only by a phone session's guard hook, which blocks the tool call when we do not reply.
+    public static let guardHeader = "X-Agent-Guard"
     public static let socketEnvironmentKey = "AGENT_TERMINAL_SOCK"
     public static let paneEnvironmentKey = "AGENT_TERMINAL_PANE"
     public static let maxBodyBytes = 10 * 1024 * 1024
@@ -24,6 +28,28 @@ enum ToolName {
 enum HookToolLimits {
     static let fieldLimit = 200
     static let exitCodePrefix = "Exit code "
+}
+
+/// One batch of the text that Claude writes. Only phone sessions ask for it. Never logged.
+public struct PhoneMessagePart: Equatable, Sendable {
+    public var messageID: String
+    public var index: Int
+    public var isFinal: Bool
+    public var delta: String
+
+    public init(messageID: String, index: Int, isFinal: Bool, delta: String) {
+        self.messageID = messageID
+        self.index = index
+        self.isFinal = isFinal
+        self.delta = delta
+    }
+
+    init?(_ fields: [String: Any]) {
+        guard let messageID = fields["message_id"] as? String, !messageID.isEmpty,
+              let index = fields["index"] as? Int, let delta = fields["delta"] as? String
+        else { return nil }
+        self.init(messageID: messageID, index: index, isFinal: fields["final"] as? Bool ?? false, delta: delta)
+    }
 }
 
 public struct HookEvent: Equatable, Sendable {
@@ -55,6 +81,7 @@ public struct HookEvent: Equatable, Sendable {
         case stopFailure
         case interrupt
         case sessionEnd
+        case messageDisplay(PhoneMessagePart)
         case unknown(name: String)
     }
 
@@ -73,6 +100,7 @@ public struct HookEvent: Equatable, Sendable {
         case .stopFailure: return "StopFailure"
         case .interrupt: return "Interrupt"
         case .sessionEnd: return "SessionEnd"
+        case .messageDisplay: return "MessageDisplay"
         case .unknown(let name): return name
         }
     }
@@ -130,6 +158,8 @@ public struct HookEvent: Equatable, Sendable {
             kind = .interrupt
         case "SessionEnd":
             kind = .sessionEnd
+        case "MessageDisplay":
+            kind = PhoneMessagePart(object).map(Kind.messageDisplay) ?? .unknown(name: name)
         default:
             kind = .unknown(name: name)
         }

@@ -24,6 +24,16 @@ extension WorkspaceController {
         if handoffSource == pane { handoffSheet?.agentStopped(lastMessage: message) }
     }
 
+    /// Every part of the workspace that follows Claude's events.
+    func handleHook(pane: PaneID, event: HookEvent) {
+        // Comes with every few lines of Claude's text, and only the phone shows that text.
+        if case .messageDisplay = event.kind { return }
+        queue.handle(pane: pane, event: event)
+        gitHook(pane: pane, event: event)
+        rememberLastMessage(pane: pane, event: event)
+        handleDashboardHook(pane: pane, event: event)
+    }
+
     func handleDashboardHook(pane: PaneID, event: HookEvent) {
         dashboard?.handle(pane: pane, event: event)
         tryStartWaitingTasks()

@@ -13,6 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var requests: RequestController?
     private var inbox: InboxPanel?
     private var store: AgentStore?
+    private var phoneSessions: PhoneSessions?
+    private var phoneAccess: PhoneAccess?
+    private var phoneWindow: PhoneAccessWindow?
     private var updates: UpdateController?
     private var updatePopover: UpdatePopover?
     private var pendingChange: StatusChange?
@@ -62,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         connectInbox(store: store, workspace: workspace, hookServer: hookServer)
         if let requests {
             workspace.attachDashboard(requests: requests)
+            connectPhone(requests: requests, store: store, workspace: workspace)
         }
         workspace.onHealthNote = { [weak alerts] pane, text in
             alerts?.showHealth(pane: pane, text: text)
@@ -82,9 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.updates = updates
         self.updatePopover = updatePopover
         updates.start()
-        guard let inbox else { return }
+        guard let inbox, let phoneWindow else { return }
         let menuTarget = AppMenuTarget(
-            workspace: workspace, claudeConnection: claudeConnection, inbox: inbox, updatePopover: updatePopover
+            workspace: workspace, claudeConnection: claudeConnection, inbox: inbox, phoneWindow: phoneWindow,
+            updatePopover: updatePopover
         )
         self.menuTarget = menuTarget
         AppMenu.install(menuTarget: menuTarget)
@@ -103,6 +108,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         folders.forEach { workspace.newTab(in: $0) }
         showMainWindow()
+    }
+
+    @MainActor
+    private func connectPhone(requests: RequestController, store: AgentStore, workspace: WorkspaceController) {
+        let sessions = PhoneSessions(workspace: workspace, requests: requests, store: store)
+        let access = PhoneAccess(sessions: sessions)
+        requests.isAway = { [weak sessions, weak access] pane in
+            sessions?.isPhonePane(pane) == true && access?.isAway == true
+        }
+        // The user is back at the Mac, so Claude asks in the tab that is on screen.
+        access.onReturned = { [weak workspace] in workspace?.noteWindowSeen() }
+        access.onChange = { [weak self, weak access] in self?.menuBarItem?.showPhone(access?.isOn == true) }
+        phoneSessions = sessions
+        phoneAccess = access
+        phoneWindow = PhoneAccessWindow(access: access, sessions: sessions)
     }
 
     @MainActor
@@ -155,19 +175,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 alerts?.showQueuePaused(pane: pane, reason: reason)
             }
         }
-        workspace.onPaneClosed = { [weak requests, weak workspace] pane in
+        workspace.onPaneClosed = { [weak self, weak requests, weak workspace] pane in
             requests?.paneClosed(pane)
+            self?.phoneSessions?.paneClosed(pane)
             workspace?.queue.paneClosed(pane)
         }
-        hookServer.onRequest = { [weak self, weak requests, weak alerts, weak store, weak workspace] paneID, body, canAnswer, reply in
+        hookServer.onRequest = { [weak self, weak requests, weak alerts, weak store, weak workspace] paneID, body, canAnswer, mark, reply in
+            let isDenied = mark?.isGuard == true
+                && self?.answerGuard(pane: PaneID(uuidString: paneID), mark: mark, body: body, reply: reply) == true
             self?.pendingChange = nil
             self?.handlingHook = true
             let event = requests?.handle(paneIDText: paneID, body: body, canAnswer: canAnswer, reply: reply)
             if let pane = PaneID(uuidString: paneID), let event {
-                workspace?.queue.handle(pane: pane, event: event)
-                workspace?.gitHook(pane: pane, event: event)
-                workspace?.rememberLastMessage(pane: pane, event: event)
-                workspace?.handleDashboardHook(pane: pane, event: event)
+                self?.phoneSessions?.note(pane: pane, event: event, mark: mark)
+                // A denied tool call never runs, so it must not show up as a step.
+                if !isDenied { workspace?.handleHook(pane: pane, event: event) }
             }
             self?.handlingHook = false
             if let change = self?.pendingChange {
@@ -184,6 +206,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.inbox = inbox
         self.alerts = alerts
         self.menuBarItem = menuBarItem
+    }
+
+    /// Without a phone session that knows this tool call, the answer is no. True when it was no.
+    @MainActor
+    private func answerGuard(pane: PaneID?, mark: PhoneHookMark?, body: Data, reply: HookReply) -> Bool {
+        let answer = mark.flatMap { phoneSessions?.handleGuard(pane: pane, mark: $0, body: body) }
+            ?? PhoneGuard.reply("Agent Terminal does not know this phone session.")
+        reply.send(answer)
+        return !answer.isEmpty
     }
 
     @MainActor
@@ -225,6 +256,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        phoneAccess?.turnOff()
+        phoneSessions?.quit()
         requests?.releaseAll()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         alerts?.removeAll()

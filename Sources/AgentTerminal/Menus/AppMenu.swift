@@ -5,15 +5,17 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
     private let workspace: WorkspaceController
     private let claudeConnection: ClaudeConnection
     private let inbox: InboxPanel
+    private let phoneWindow: PhoneAccessWindow
     private let updatePopover: UpdatePopover
 
     init(
         workspace: WorkspaceController, claudeConnection: ClaudeConnection, inbox: InboxPanel,
-        updatePopover: UpdatePopover
+        phoneWindow: PhoneAccessWindow, updatePopover: UpdatePopover
     ) {
         self.workspace = workspace
         self.claudeConnection = claudeConnection
         self.inbox = inbox
+        self.phoneWindow = phoneWindow
         self.updatePopover = updatePopover
         super.init()
     }
@@ -50,6 +52,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
     @objc func fillGitPanel(_ sender: Any?) { workspace.toggleGitFill() }
     @objc func toggleGitBar(_ sender: Any?) { workspace.toggleGitBar() }
     @objc func showNotificationSettings(_ sender: Any?) { Task { await AlertPermission.presentFromMenu() } }
+    @objc func showPhoneAccess(_ sender: Any?) { phoneWindow.show() }
     @objc func checkForUpdates(_ sender: Any?) { updatePopover.checkNow() }
     @objc func connectClaude(_ sender: Any?) { claudeConnection.presentConnect() }
     @objc func disconnectClaude(_ sender: Any?) { claudeConnection.presentDisconnect() }
@@ -72,6 +75,7 @@ enum AppMenu {
         appMenu.addItem(targetItem(menuTarget, title: connectTitle, action: #selector(AppMenuTarget.connectClaude(_:)), key: "", modifiers: []))
         appMenu.addItem(targetItem(menuTarget, title: "Disconnect Claude Code…", action: #selector(AppMenuTarget.disconnectClaude(_:)), key: "", modifiers: []))
         appMenu.addItem(targetItem(menuTarget, title: "Notifications…", action: #selector(AppMenuTarget.showNotificationSettings(_:)), key: "", modifiers: []))
+        appMenu.addItem(targetItem(menuTarget, title: "Phone Access…", action: #selector(AppMenuTarget.showPhoneAccess(_:)), key: "", modifiers: []))
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
