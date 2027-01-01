@@ -143,6 +143,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc func selectTab(_ sender: NSMenuItem) { workspace.selectTab(index: sender.tag - 1) }
     @objc func nextWaitingAgent(_ sender: Any?) { workspace.focusNextWaitingAgent() }
     @objc func showPalette(_ sender: Any?) { palette.toggle() }
+    @objc func searchChats(_ sender: Any?) { palette.toggle(.chats) }
     @objc func makeTextBigger(_ sender: Any?) { workspace.textSize?.makeBigger() }
     @objc func makeTextSmaller(_ sender: Any?) { workspace.textSize?.makeSmaller() }
     @objc func makeTextNormal(_ sender: Any?) { workspace.textSize?.makeNormal() }
@@ -248,6 +249,7 @@ enum AppMenu {
         let menu = NSMenu(title: "View")
         item.submenu = menu
         menu.addItem(targetItem(menuTarget, title: "Command Palette…", action: #selector(AppMenuTarget.showPalette(_:)), key: "P", modifiers: [.command, .shift]))
+        menu.addItem(targetItem(menuTarget, title: "Search Chats…", action: #selector(AppMenuTarget.searchChats(_:)), key: "F", modifiers: [.command, .shift]))
         menu.addItem(NSMenuItem.separator())
         addTextSizeItems(to: menu, menuTarget: menuTarget)
         menu.addItem(NSMenuItem.separator())

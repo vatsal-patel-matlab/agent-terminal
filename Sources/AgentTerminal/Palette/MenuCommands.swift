@@ -12,6 +12,7 @@ enum MenuCommands {
     /// Other words for a command. What is inside the settings window is found here too.
     private static let keywords: [Selector: [String]] = [
         #selector(AppMenuTarget.showSettings(_:)): ["Preferences", "Browser", "Let Claude use it", "Terminal Text Size", "Font", "Open my tabs again", "Resume Claude chats automatically", "Keep the Mac awake"],
+        #selector(AppMenuTarget.searchChats(_:)): ["Find Old Conversation", "History"],
         #selector(AppMenuTarget.makeTextBigger(_:)): ["Font", "Zoom In"],
         #selector(AppMenuTarget.makeTextSmaller(_:)): ["Font", "Zoom Out"],
         #selector(AppMenuTarget.makeTextNormal(_:)): ["Font", "Reset Zoom"],
