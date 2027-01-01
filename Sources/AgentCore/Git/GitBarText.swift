@@ -2,6 +2,11 @@ import Foundation
 
 /// Status to the words on the Git bar and in VoiceOver.
 public enum GitBarText {
+    /// Worth a line of its own, also when space is short.
+    public static func isImportant(status: GitStatus?, sharedWith: String?) -> Bool {
+        sharedWith?.isEmpty == false || status?.kind == .mergeInProgress || status?.conflictedFiles.isEmpty == false
+    }
+
     public static func line(status: GitStatus, commitsAhead: Int, sharedWith: String?) -> String {
         var parts = [stateOrBranch(status)]
         parts.append(contentsOf: countParts(status: status, commitsAhead: commitsAhead, spoken: false))

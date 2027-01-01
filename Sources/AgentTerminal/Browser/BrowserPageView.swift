@@ -3,7 +3,7 @@ import WebKit
 
 /// The toolbar above the page, and the keys that work while the browser has the keyboard.
 @MainActor
-final class BrowserPageView: NSView {
+final class BrowserPageView: NSView, Themed {
     static let openOutsideLabel = "Open in Your Normal Browser"
     private static let barHeight: CGFloat = 40
     private static let buttonSize: CGFloat = 28
@@ -31,13 +31,17 @@ final class BrowserPageView: NSView {
         address.target = self
         address.action = #selector(addressEntered)
         claudeLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        claudeLabel.textColor = Theme.mutedText
-        claudeLabel.toolTip = "Change this in Settings (⌘,)"
+        claudeLabel.toolTip = "Change this in Settings"
         claudeLabel.isHidden = true
-        problemLabel.textColor = Theme.text
         problemLabel.alignment = .center
         problemLabel.isHidden = true
         buildLayout()
+        applyTheme()
+    }
+
+    func applyTheme() {
+        claudeLabel.textColor = Theme.mutedText
+        problemLabel.textColor = Theme.text
     }
 
     @available(*, unavailable)

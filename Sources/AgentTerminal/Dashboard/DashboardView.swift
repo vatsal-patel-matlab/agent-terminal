@@ -28,12 +28,12 @@ struct DashboardView: View {
                     .onListKeys([.return], isFocused: listFocused) { _, _ in enterTerminal() }
                 AgentDeskView(model: model, actions: actions, reviewBox: reviewBox, terminalBox: terminalBox, browserBox: browserBox)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(Theme.raised))
+                    .background(Color(Theme.surface(Theme.raised)))
                     .clipShape(RoundedRectangle(cornerRadius: Theme.paneRadius))
                     .padding([.trailing, .bottom], Theme.paneGap)
             }
         }
-        .background(Color(Theme.window))
+        .background(Color(Theme.isSeeThrough ? .clear : Theme.window))
         .onChange(of: model.timesShown) { _ in listFocused = true }
     }
 

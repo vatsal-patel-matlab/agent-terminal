@@ -37,7 +37,7 @@ struct ReviewHeaderBar: View {
         .font(.system(size: 12))
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(Theme.raised))
+        .background(Color(Theme.surface(Theme.raised)))
         .overlay(alignment: .bottom) { Hairline() }
     }
 

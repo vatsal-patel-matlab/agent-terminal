@@ -2,7 +2,7 @@ import AppKit
 
 /// The field at the bottom of a pane. Return makes a new line; Esc and the close button keep the text.
 @MainActor
-final class QueueComposerView: NSView, NSTextViewDelegate {
+final class QueueComposerView: NSView, NSTextViewDelegate, Themed {
     var onChange: ((String) -> Void)?
     var onClose: (() -> Void)?
 
@@ -15,11 +15,9 @@ final class QueueComposerView: NSView, NSTextViewDelegate {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.backgroundColor = Theme.hover.cgColor
         textView.delegate = self
         textView.isRichText = false
         textView.font = .systemFont(ofSize: 12)
-        textView.textColor = Theme.text
         textView.backgroundColor = .clear
         textView.drawsBackground = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
@@ -31,6 +29,13 @@ final class QueueComposerView: NSView, NSTextViewDelegate {
         addSubview(scroll)
         addSubview(closeButton)
         setAccessibilityLabel("Next prompt")
+        applyTheme()
+    }
+
+    func applyTheme() {
+        layer?.backgroundColor = Theme.hover.cgColor
+        textView.textColor = Theme.text
+        textView.insertionPointColor = Theme.accentText
     }
 
     @available(*, unavailable)

@@ -47,6 +47,7 @@ final class MergeSheet: NSObject {
         )
         let sheet = NSWindow(contentViewController: NSHostingController(rootView: root))
         sheet.styleMask = [.titled]
+        ThemedWindows.add(sheet)
         self.sheet = sheet
         window.beginSheet(sheet)
     }

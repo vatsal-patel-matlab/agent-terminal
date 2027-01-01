@@ -138,6 +138,10 @@ extension WorkspaceController: PaneLayoutViewDelegate {
         if resume { resumeClaude(in: paneID) } else { dismissResume(in: paneID) }
         focusTerminal()
     }
+
+    func paneLayoutViewDidRequestAllPanes(_ view: PaneLayoutView) {
+        toggleFocusMode()
+    }
 }
 
 extension WorkspaceController: TerminalPaneSessionDelegate {

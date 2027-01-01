@@ -21,11 +21,13 @@ final class AlertController: NSObject {
     private let onReview: (HeldRequest.ID) -> Void
     private let onAnswer: (HeldRequest.ID, RequestController.Decision) -> RequestController.AnswerResult
     private let onReply: (PaneID, String) -> Void
+    private let log: AlertHistoryStore
     /// The newest alert of each pane. Showing takes a moment, and it may be out of date by then.
     private var current: [PaneID: UUID] = [:]
 
     /// Fails without an app bundle, where macOS notifications would crash.
     init?(
+        log: AlertHistoryStore,
         isOnScreen: @escaping (PaneID) -> Bool,
         placeOf: @escaping (PaneID) -> String,
         heldOf: @escaping (PaneID) -> HeldRequest?,
@@ -39,6 +41,7 @@ final class AlertController: NSObject {
             return nil
         }
         center = .current()
+        self.log = log
         self.isOnScreen = isOnScreen
         self.placeOf = placeOf
         self.heldOf = heldOf
@@ -65,7 +68,7 @@ final class AlertController: NSObject {
         show(
             StatusChange(pane: pane, from: .working, to: .ready, text: reason),
             sound: .needsYou,
-            title: QueueAlert.pausedTitle
+            title: QueueAlert.pausedTitle, kind: .queuePaused
         )
     }
 
@@ -74,6 +77,7 @@ final class AlertController: NSObject {
         let content = UNMutableNotificationContent()
         content.title = placeOf(pane)
         content.body = text
+        let entry = record(pane: pane, kind: .health, text: text)
         content.userInfo = ["pane": pane.rawValue.uuidString, "request": ""]
         let request = UNNotificationRequest(
             identifier: "health-\(pane.rawValue.uuidString)", content: content, trigger: nil
@@ -81,8 +85,13 @@ final class AlertController: NSObject {
         Task { [weak self] in
             guard let self else { return }
             let settings = await center.notificationSettings()
-            guard settings.authorizationStatus == .authorized else { return }
-            try? await center.add(request)
+            guard settings.authorizationStatus == .authorized else { return noteNotShown(entry) }
+            do {
+                try await center.add(request)
+            } catch {
+                noteNotShown(entry)
+                Log.alerts.error("health note failed pane=\(pane, privacy: .public) code=\((error as NSError).code)")
+            }
         }
     }
 
@@ -106,6 +115,20 @@ final class AlertController: NSObject {
         center.removeAllDeliveredNotifications()
     }
 
+    /// Every alert that is raised, also when macOS may not show it.
+    private func record(pane: PaneID, kind: AlertHistory.Kind, text: String) -> UUID {
+        let request = kind == .permission || kind == .question ? heldOf(pane)?.id : nil
+        let entry = AlertHistory.Entry(
+            date: Date(), pane: pane, place: placeOf(pane), kind: kind, text: text, request: request
+        )
+        log.history.add(entry)
+        return entry.id
+    }
+
+    private func noteNotShown(_ entry: UUID) {
+        log.history.markNotShown(entry)
+    }
+
     private func registerCategories() {
         let allow = UNNotificationAction(
             identifier: Self.allowAction, title: "Allow", options: [.authenticationRequired]
@@ -127,7 +150,7 @@ final class AlertController: NSObject {
         ])
     }
 
-    private func show(_ change: StatusChange, sound: AlertSound?, title: String?) {
+    private func show(_ change: StatusChange, sound: AlertSound?, title: String?, kind: AlertHistory.Kind? = nil) {
         let pane = change.pane
         let content = UNMutableNotificationContent()
         content.title = title ?? AlertText.title(for: change.to) ?? ""
@@ -141,7 +164,8 @@ final class AlertController: NSObject {
             "request": heldOf(pane)?.id.uuidString ?? "",
         ]
         let request = UNNotificationRequest(identifier: pane.rawValue.uuidString, content: content, trigger: nil)
-        let alert = UUID()
+        // The same id, so an alert that was not shown is noted at its entry.
+        let alert = (kind ?? AlertHistory.Kind(change.to)).map { record(pane: pane, kind: $0, text: content.body) } ?? UUID()
         current[pane] = alert
         Task { [weak self] in
             await self?.deliver(request, alert: alert, pane: pane, status: change.to, body: content.body)
@@ -152,8 +176,9 @@ final class AlertController: NSObject {
         _ request: UNNotificationRequest, alert: UUID, pane: PaneID, status: AgentStatus, body: String
     ) async {
         let settings = await center.notificationSettings()
-        guard current[pane] == alert else { return }
+        guard current[pane] == alert else { return noteNotShown(alert) }
         guard settings.authorizationStatus == .authorized else {
+            noteNotShown(alert)
             Log.alerts.info("alert skipped pane=\(pane, privacy: .public) reason=not allowed")
             return
         }
@@ -169,6 +194,7 @@ final class AlertController: NSObject {
             try await center.add(updated)
             Log.alerts.info("alert shown pane=\(pane, privacy: .public) status=\(status.logName, privacy: .public)")
         } catch {
+            noteNotShown(alert)
             Log.alerts.error("alert failed pane=\(pane, privacy: .public) code=\((error as NSError).code)")
         }
         if current[pane] == nil {

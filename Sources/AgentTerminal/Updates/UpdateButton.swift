@@ -2,7 +2,7 @@ import AppKit
 
 /// At the top right: a small "what is new" icon, or a blue "Update" when there is a new version.
 @MainActor
-final class UpdateButton: NSButton {
+final class UpdateButton: NSButton, Themed {
     private(set) var offersUpdate = false
 
     override init(frame frameRect: NSRect) {
@@ -19,14 +19,18 @@ final class UpdateButton: NSButton {
         nil
     }
 
+    func applyTheme() {
+        contentTintColor = offersUpdate ? Theme.onAccent : Theme.mutedText
+        layer?.backgroundColor = (offersUpdate ? Theme.accent : NSColor.clear).cgColor
+    }
+
     func show(offersUpdate: Bool) {
         self.offersUpdate = offersUpdate
         let label = offersUpdate ? "Update available. See what is new." : "What is new"
         image = NSImage(systemSymbolName: offersUpdate ? "arrow.down.circle.fill" : "sparkles", accessibilityDescription: nil)
         imagePosition = offersUpdate ? .imageLeading : .imageOnly
         title = offersUpdate ? "Update" : ""
-        contentTintColor = offersUpdate ? .white : Theme.mutedText
-        layer?.backgroundColor = (offersUpdate ? Theme.accent : NSColor.clear).cgColor
+        applyTheme()
         toolTip = label
         setAccessibilityLabel(label)
     }

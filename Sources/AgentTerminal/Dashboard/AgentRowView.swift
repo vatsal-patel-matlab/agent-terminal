@@ -4,6 +4,7 @@ import SwiftUI
 
 struct AgentRowView: View {
     let row: DashboardRow
+    let density: Density
     let actions: DashboardActions
 
     @State private var hovering = false
@@ -19,17 +20,23 @@ struct AgentRowView: View {
                         Text(row.name)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Color(Theme.text))
+                            .layoutPriority(1)
+                        if !density.hasTwoLineRows { nowText }
                         Spacer(minLength: 0)
                         Text(row.timeText)
                             .font(.system(size: 11).monospacedDigit())
                             .foregroundStyle(Color(Theme.mutedText))
+                            .layoutPriority(2)
                     }
-                    if !now.isEmpty { Text(now).font(.system(size: 12)).foregroundStyle(nowColor) }
-                    if !row.metaLine.isEmpty || warning != nil { place }
+                    if density.hasTwoLineRows {
+                        if !now.isEmpty { nowText }
+                        if !row.metaLine.isEmpty || warning != nil { place }
+                    }
                 }
                 .lineLimit(1)
             }
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.vertical, density.agentRowPadding)
             .background(background, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
             .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(border))
             .contentShape(Rectangle())
@@ -40,6 +47,10 @@ struct AgentRowView: View {
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(row.selected ? [.isSelected] : [])
         .accessibilityHint("Shows its terminal. Return types in it.")
+    }
+
+    private var nowText: some View {
+        Text(now).font(.system(size: 12)).foregroundStyle(nowColor)
     }
 
     private var place: some View {
@@ -122,12 +133,14 @@ struct StatusMarkView: NSViewRepresentable {
 }
 
 @MainActor
-final class StatusMarkNSView: NSView {
+final class StatusMarkNSView: NSView, Themed {
     var mark: DashboardMark = .later {
         didSet { needsDisplay = true }
     }
 
     override var isFlipped: Bool { false }
+
+    func applyTheme() { needsDisplay = true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)

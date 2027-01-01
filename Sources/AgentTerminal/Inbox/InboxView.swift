@@ -22,6 +22,7 @@ struct InboxView: View {
                 }
             }
         }
+        .foregroundStyle(Color(Theme.text))
         .background(Color(Theme.raised))
     }
 

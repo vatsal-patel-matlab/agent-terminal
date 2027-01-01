@@ -52,25 +52,32 @@ final class TabButton: HoverView {
         statusIcon.update(item.status)
         queueLabel.stringValue = item.queueCount > 0 ? "\(item.queueCount)" : ""
         queueLabel.isHidden = item.queueCount == 0
-        queueLabel.textColor = item.queuePaused ? Theme.statusPermission : Theme.mutedText
-        var spoken = item.title
-        if let statusText = item.status.displayText {
-            spoken += ", \(statusText)"
-        }
-        if item.queueCount > 0 {
-            spoken += item.queuePaused ? ", queue paused" : ", \(item.queueCount) prompts queued"
-        }
+        let spoken = Self.spoken(
+            title: item.title, state: item.status.displayText, queueCount: item.queueCount, queuePaused: item.queuePaused
+        )
         toolTip = spoken
         setAccessibilityLabel(spoken)
         setAccessibilityValue(item.isFocused)
-        appearanceDidChange()
-        DoneRing.update(layer, status: item.status, width: 1.5, otherwise: (.clear, 0))
+        applyTheme()
         if justFinished {
             DoneRing.pulse(layer)
         }
         if iconChanged {
             needsLayout = true
         }
+    }
+
+    static func spoken(title: String, state: String?, queueCount: Int, queuePaused: Bool) -> String {
+        var spoken = title
+        if let state { spoken += ", \(state)" }
+        if queueCount > 0 { spoken += queuePaused ? ", queue paused" : ", \(queueCount) prompts queued" }
+        return spoken
+    }
+
+    override func applyTheme() {
+        appearanceDidChange()
+        queueLabel.textColor = item?.queuePaused == true ? Theme.statusPermission : Theme.mutedText
+        DoneRing.update(layer, status: item?.status ?? .noAgent, width: 1.5, otherwise: (.clear, 0))
     }
 
     override func appearanceDidChange() {
@@ -138,7 +145,8 @@ final class TabButton: HoverView {
         guard let item else { return }
         if event.clickCount == 2 {
             press = nil
-            promptRename(item)
+            guard let title = Self.askForTitle(instead: item.title) else { return }
+            delegate?.tabButton(self, didRename: item.paneID, title: title)
         } else {
             press = (item.paneID, event.locationInWindow, false)
         }
@@ -169,17 +177,16 @@ final class TabButton: HoverView {
         return true
     }
 
-    private func promptRename(_ item: TabItem) {
+    /// Nil when the user cancels.
+    static func askForTitle(instead title: String) -> String? {
         let alert = NSAlert()
         alert.messageText = "Rename Tab"
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
         let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-        input.stringValue = item.title
+        input.stringValue = title
         alert.accessoryView = input
         alert.window.initialFirstResponder = input
-        if alert.runModal() == .alertFirstButtonReturn {
-            delegate?.tabButton(self, didRename: item.paneID, title: input.stringValue)
-        }
+        return alert.runModal() == .alertFirstButtonReturn ? input.stringValue : nil
     }
 }

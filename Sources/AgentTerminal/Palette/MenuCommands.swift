@@ -11,7 +11,7 @@ enum MenuCommands {
 
     /// Other words for a command. What is inside the settings window is found here too.
     private static let keywords: [Selector: [String]] = [
-        #selector(AppMenuTarget.showSettings(_:)): ["Preferences", "Browser", "Let Claude use it", "Terminal Text Size", "Font", "Open my tabs again", "Resume Claude chats automatically", "Keep the Mac awake"],
+        #selector(AppMenuTarget.showSettings(_:)): ["Preferences", "Browser", "Let Claude use it", "Terminal Text Size", "Font", "Open my tabs again", "Resume Claude chats automatically", "Keep the Mac awake", "Theme", "Dark Mode", "Light Mode", "Cursor", "Opacity"],
         #selector(AppMenuTarget.searchChats(_:)): ["Find Old Conversation", "History"],
         #selector(AppMenuTarget.showShortcuts(_:)): ["Hotkeys", "Help", "Cheat Sheet"],
         #selector(AppMenuTarget.makeTextBigger(_:)): ["Font", "Zoom In"],
@@ -38,16 +38,19 @@ enum MenuCommands {
         menu.items.filter { !$0.isHidden && !$0.isSeparatorItem && !$0.isAlternate }
     }
 
-    /// Every shortcut of the menus, also of commands that cannot be used right now.
+    /// Every shortcut of the menus, also of commands that cannot be used right now or have no keys yet.
     static func shortcuts(in menu: NSMenu?) -> [ShortcutItem] {
         guard let menu else { return [] }
         menu.update()
         return shownItems(of: menu).flatMap { item -> [ShortcutItem] in
             if let submenu = item.submenu { return shortcuts(in: submenu) }
             guard let action = item.action, action != #selector(AppMenuTarget.selectTab(_:)),
-                  let keys = MenuShortcut.text(of: item)
+                  item.representedObject is AppAction || MenuShortcut.text(of: item) != nil
             else { return [] }
-            return [ShortcutItem(title: item.title, keys: keys, look: .of(action, menu: menu.title))]
+            return [ShortcutItem(
+                title: item.title, keys: MenuShortcut.text(of: item) ?? "", look: .of(action, menu: menu.title),
+                action: item.representedObject as? AppAction
+            )]
         }
     }
 

@@ -69,14 +69,12 @@ final class InboxPanel: NSObject, NSWindowDelegate {
             backing: .buffered, defer: false
         )
         panel.title = "Inbox"
-        panel.appearance = NSAppearance(named: .darkAqua)
-        panel.backgroundColor = Theme.raised
-        panel.titlebarAppearsTransparent = true
         panel.isReleasedWhenClosed = false
         panel.delegate = self
         panel.minSize = NSSize(width: 720, height: 420)
         panel.contentView = NSHostingView(rootView: InboxView(model: model, actions: actions()))
         panel.center()
+        ThemedWindows.add(panel)
         return panel
     }
 

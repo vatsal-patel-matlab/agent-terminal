@@ -34,7 +34,7 @@ struct ChipFace: ViewModifier {
         content
             .padding(.horizontal, 11)
             .frame(height: 30)
-            .background(Color.white.opacity(hovering ? 0.12 : 0.07))
+            .background(Color(Theme.ink).opacity(hovering ? 0.12 : 0.07))
             .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
             .contentShape(Rectangle())
             .onHover { hovering = $0 }

@@ -47,6 +47,7 @@ final class CommandPalette: NSObject {
         panel.title = mode.title
         field.placeholderString = mode.placeholder
         field.setAccessibilityLabel(mode.placeholder)
+        model.shortcutsKeys = workspace.settings.shortcuts.shortcut(for: .shortcuts)?.symbols
         entries = mode == .chats ? [] : openTabs() + MenuCommands.entries(in: NSApp.mainMenu)
         hasRefreshedChats = false
         field.stringValue = query
@@ -202,8 +203,7 @@ final class CommandPalette: NSObject {
             panel.standardWindowButton(button)?.isHidden = true
         }
         panel.isReleasedWhenClosed = false
-        panel.appearance = NSAppearance(named: .darkAqua)
-        panel.backgroundColor = Theme.raised
+        ThemedWindows.add(panel)
         panel.animationBehavior = .utilityWindow
         panel.delegate = self
         panel.contentView = PaletteContentView(

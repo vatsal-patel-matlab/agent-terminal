@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hookServer: HookServer?
     private var claudeConnection: ClaudeConnection?
     private var alerts: AlertController?
+    private var alertHistory: AlertHistoryWindow?
     private var menuBarItem: MenuBarItem?
     private var keepAwake: KeepAwake?
     private var requests: RequestController?
@@ -19,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindow?
     private var globalShortcut: GlobalShortcut?
     private var searchTip: SearchTip?
+    private var settings: SettingsStore?
     private var pendingChange: StatusChange?
     private var handlingHook = false
     /// Folders that arrived before the window was ready.
@@ -32,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.app.info("app started")
 
+        let settings = SettingsStore(file: SettingsFile(path: SettingsFile.defaultPath()))
+        self.settings = settings
+        Theme.palette = settings.settings.palette(macIsDark: Theme.macIsDark)
         let window = MainWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -41,9 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.title = "Agent Terminal"
         window.minSize = NSSize(width: 720, height: 440)
         window.isReleasedWhenClosed = false
-        window.backgroundColor = Theme.window
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.titlebarAppearsTransparent = true
+        ThemedWindows.add(window)
         window.titleVisibility = .hidden
         window.isMovable = true
         window.isMovableByWindowBackground = false
@@ -66,7 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         let browserSettings = BrowserSettings(defaults: .standard)
         let workspace = WorkspaceController(
-            store: store, socketPath: hookServer.socketPath, accounts: accounts, browserSettings: browserSettings
+            store: store, socketPath: hookServer.socketPath, accounts: accounts, browserSettings: browserSettings,
+            settings: settings
         )
         let textSize = TextSizeSettings(defaults: .standard)
         workspace.attachTextSize(textSize)
@@ -86,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         globalShortcut.update()
         self.globalShortcut = globalShortcut
         let settingsWindow = SettingsWindow(
-            browser: browserSettings, textSize: textSize, tabs: tabSettings, keepAwake: keepAwake,
+            settings: settings, browser: browserSettings, textSize: textSize, tabs: tabSettings, keepAwake: keepAwake,
             shortcut: globalShortcut
         )
         self.settingsWindow = settingsWindow
@@ -119,22 +123,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.updates = updates
         self.updatePopover = updatePopover
         updates.start()
-        guard let inbox else { return }
+        guard let inbox, let alertHistory else { return }
         let palette = CommandPalette(workspace: workspace, defaults: .standard)
         workspace.showPalette = { [weak palette] in palette?.toggle() }
         let menuTarget = AppMenuTarget(
             workspace: workspace, claudeConnection: claudeConnection, inbox: inbox, updatePopover: updatePopover,
-            palette: palette
+            palette: palette, history: alertHistory
         )
         self.menuTarget = menuTarget
-        AppMenu.install(menuTarget: menuTarget)
+        AppMenu.install(menuTarget: menuTarget, shortcuts: settings.shortcuts)
+        settings.observe { [weak settings] old, new in
+            guard let settings, old.shortcuts != new.shortcuts else { return }
+            AppMenu.install(menuTarget: menuTarget, shortcuts: settings.shortcuts)
+        }
 
         workspace.bootstrapIfNeeded(folders: waitingFolders)
         waitingFolders = []
         isReady = true
         let searchTip = SearchTip(defaults: .standard)
         self.searchTip = searchTip
-        searchTip.showOnce(under: workspace.tabStrip.searchButton) { [weak palette] in palette?.toggle() }
+        searchTip.showOnce(under: workspace.tabStrip.searchButton, shortcuts: settings.shortcuts) { [weak palette] in palette?.toggle() }
     }
 
     /// `agent-terminal FOLDER`, or a folder dropped on the Dock icon. At the start, macOS calls this before the window exists.
@@ -160,7 +168,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             folderOf: { [weak workspace] in workspace?.folder(of: $0) ?? "" },
             onOpen: { [weak self] pane in self?.openPane(pane) }
         )
+        let history = AlertHistoryStore()
+        alertHistory = AlertHistoryWindow(
+            store: history, isOpen: { [weak workspace] in workspace?.sessions[$0] != nil }, onOpen: open
+        )
         let alerts = AlertController(
+            log: history,
             isOnScreen: { [weak workspace] in workspace?.isOnScreen($0) ?? false },
             placeOf: place,
             heldOf: { [weak requests] in requests?.oldest(in: $0) },
@@ -282,6 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         globalShortcut?.stop()
+        settings?.saveNow()
         requests?.releaseAll()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         alerts?.removeAll()
@@ -330,6 +344,14 @@ extension AppDelegate: NSWindowDelegate {
         // Quitting asks once if something is running.
         NSApp.terminate(nil)
         return false
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        workspace?.fullScreenFailed()
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        workspace?.fullScreenFailed()
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {

@@ -44,7 +44,7 @@ Claude does not start by itself. A tab where it was open shows **Resume Claude**
 
 ## Layouts
 
-Save a set of splits that you use often, and open it in one step. **Shell > Layouts > Save Layout…** asks for a name and, if you like, a start command for each terminal, such as `claude` or `npm run dev`. A saved layout is in the same menu. It opens as new tabs and runs its commands. If a folder is missing, that terminal opens in your home folder and its command does not run.
+Save a set of splits that you use often, and open it in one step. **Shell > Layouts > Save Layout…** asks for a name and, if you like, a start command for each terminal, such as `claude` or `npm run dev`. A saved layout is in the same menu. It opens as new tabs and runs its commands. Below the saved ones are ready arrangements, such as two columns or a grid, that open empty terminals in the folder of this tab. If a folder is missing, that terminal opens in your home folder and its command does not run.
 
 ## Browser
 
@@ -59,11 +59,22 @@ If you update from an older version, choose **Agent Terminal > Update Claude Con
 
 Click **Search** at the top right, or press **⇧⌘P**, and type what you want to do, such as `split` or `inbox`. It finds every menu command and every open tab by name, also when you leave letters out. The arrow keys choose, Return runs and Esc closes. What you used last comes first. Tab switches between everything and only chats.
 
-Press **⌘/** to see every keyboard shortcut on one page, with a search. It is also in **Settings > Keyboard Shortcuts** and in the Help menu.
+Press **⌘/** to see every keyboard shortcut on one page, with a search. Click the keys of a command there to change them. It is also in **Settings > Keyboard Shortcuts** and in the Help menu.
+
+## Look
+
+**Agent Terminal > Settings… > Appearance** has four themes (Dark, Midnight, Light and Paper), and copies of them that you can edit. It can follow the light and dark of your Mac. The font, line spacing, cursor, opacity and a background image are there too. In the View menu:
+
+- **Sidebar** (**⌃⌘S**): your projects with their tabs. Drag a tab to move it.
+- **Focus Mode** (**⌥⌘F**): only the terminal you are in. The others of this tab keep running.
+- **Zen Mode** (**⌃⌘Z**): one agent in full screen and nothing else. A small button tells you when another one needs you.
+- **Compact Mode** (**⌃⌘C**): less space, so more fits.
+- **Mini-map** (**⌃⌘M**): the whole terminal in small, beside its text.
+- **Notification History** (**⇧⌘H**): the notifications since the app started, with a search.
 
 ## Text size
 
-**⌘+** and **⌘-** make the text bigger and smaller in all terminals at once, and **⌥⌘0** makes it normal again. The app remembers the size. You can also set it in **Agent Terminal > Settings…**.
+**⌘+** and **⌘-** make the text bigger and smaller in all terminals at once, and **⌥⌘0** makes it normal again. The app remembers the size. **⌃⌘=**, **⌃⌘-** and **⌃⌘0** do the same for only the terminal you are in, until it closes. You can also set it in **Agent Terminal > Settings…**.
 
 ## Context and limits
 

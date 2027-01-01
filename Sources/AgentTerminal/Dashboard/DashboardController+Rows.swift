@@ -139,9 +139,6 @@ extension DashboardController {
     }
 
     func timeText(_ row: DashboardModel.Row) -> String {
-        guard let pane = row.pane, let last = workspace.store.statusSince(of: pane) else { return "" }
-        let seconds = max(0, Int(Date().timeIntervalSince(last)))
-        if seconds < 60 { return "\(seconds)s" }
-        return seconds < 3600 ? "\(seconds / 60)m" : "\(seconds / 3600)h"
+        row.pane.map(workspace.timeInStatus) ?? ""
     }
 }

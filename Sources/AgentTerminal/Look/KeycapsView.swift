@@ -39,7 +39,7 @@ struct CommandIcon: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Color(nsColor: isSelected ? .white : Theme.codeText))
+            .foregroundStyle(Color(nsColor: isSelected ? Theme.onAccent : Theme.codeText))
             .frame(width: 26, height: 26)
             .background(
                 Color(nsColor: isSelected ? Theme.accent : Theme.key), in: RoundedRectangle(cornerRadius: 7)
@@ -60,7 +60,7 @@ struct KeyHint: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            KeycapsView(shortcut: key)
+            if !key.isEmpty { KeycapsView(shortcut: key) }
             Text(text).font(.system(size: 11)).foregroundStyle(Color(Theme.mutedText)).lineLimit(1).fixedSize()
         }
         .accessibilityElement(children: .combine)

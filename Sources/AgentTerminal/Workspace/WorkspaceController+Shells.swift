@@ -6,8 +6,9 @@ extension WorkspaceController {
     func startSession(_ pane: PaneID, directory: String) {
         let session = TerminalPaneSession(paneID: pane, startDirectory: directory, socketPath: socketPath)
         session.delegate = self
-        applyTextSize(to: session)
+        session.view.showsMiniMap = settings.settings.showsMiniMap
         sessions[pane] = session
+        applyLook(to: session)
         store.add(pane: pane)
         session.startShell()
         gitMonitor?.paneOpened(pane)
@@ -27,6 +28,7 @@ extension WorkspaceController {
         startCommands[pane] = nil
         pendingTasks[pane] = nil
         browserTurn.end(for: pane)
+        appearance.resetTextSize(of: pane)
         lastMessages[pane] = nil
         usage.remove(pane: pane)
         session.terminateShell()

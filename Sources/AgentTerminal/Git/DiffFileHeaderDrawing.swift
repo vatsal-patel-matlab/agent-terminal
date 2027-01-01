@@ -17,12 +17,12 @@ enum DiffFileHeaderDrawing {
     private static let chevronWidth: CGFloat = 12
     private static let letterWidth: CGFloat = 12
     private static let shortestFolder: CGFloat = 24
-    private static let openMark = chevron("chevron.down")
-    private static let foldedMark = chevron("chevron.right")
+    private static var openMark: NSImage? { chevron("chevron.down") }
+    private static var foldedMark: NSImage? { chevron("chevron.right") }
 
     static func draw(_ header: DiffRowView.FileHeader, in box: NSRect) {
         // See-through, so the selection below it still shows.
-        NSColor.white.withAlphaComponent(0.05).setFill()
+        Theme.field.setFill()
         box.fill(using: .sourceOver)
         Theme.hairline.setFill()
         NSRect(x: 0, y: 0, width: box.width, height: 1).fill(using: .sourceOver)

@@ -34,6 +34,8 @@ final class PaletteModel: ObservableObject {
 
     @Published private(set) var isLoadingChats = false
     @Published var mode = PaletteMode.everything
+    /// Of the page with all shortcuts.
+    @Published var shortcutsKeys: String?
     /// The chats are still those of the earlier search. They stay so that the list does not flicker, and Return skips them.
     private var chatsAreOld = false
 
@@ -196,7 +198,9 @@ struct PaletteFooter: View {
             KeyHint("⇥", model.mode == .chats ? "Everything" : "Only chats")
             KeyHint("esc", "Close")
             Spacer()
-            Button(action: onShortcuts) { KeyHint("⌘/", "All shortcuts") }.buttonStyle(.plain)
+            Button(action: onShortcuts) {
+                KeyHint(model.shortcutsKeys ?? "", "All shortcuts")
+            }.buttonStyle(.plain)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

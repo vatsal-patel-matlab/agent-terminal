@@ -37,32 +37,40 @@ protocol PaneLayoutViewDelegate: AnyObject {
     func paneLayoutView(_ view: PaneLayoutView, didAnswerResume resume: Bool, paneID: PaneID)
     func paneLayoutView(_ view: PaneLayoutView, limitStateOf paneID: PaneID) -> LimitContinue.State?
     func paneLayoutView(_ view: PaneLayoutView, didAnswerContinue continues: Bool, paneID: PaneID)
+    func paneLayoutViewDidRequestAllPanes(_ view: PaneLayoutView)
 }
 
 @MainActor
-final class PaneLayoutView: NSView {
+final class PaneLayoutView: NSView, Themed {
     weak var delegate: PaneLayoutViewDelegate?
     private let hostView = NSView()
     private let dropHighlight = ClickThroughView()
-    private var shownRoot: PaneTreeNode?
+    private var shownStage: PaneStage?
+    private var gapConstraints: [NSLayoutConstraint] = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         hostView.translatesAutoresizingMaskIntoConstraints = false
+        hostView.wantsLayer = true
         addSubview(hostView)
-        NSLayoutConstraint.activate([
-            hostView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Theme.paneGap),
-            hostView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Theme.paneGap),
-            hostView.topAnchor.constraint(equalTo: topAnchor),
-            hostView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Theme.paneGap),
-        ])
+        gapConstraints = [
+            hostView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            trailingAnchor.constraint(equalTo: hostView.trailingAnchor),
+            bottomAnchor.constraint(equalTo: hostView.bottomAnchor),
+        ]
+        NSLayoutConstraint.activate(gapConstraints + [hostView.topAnchor.constraint(equalTo: topAnchor)])
+        applyDensity()
         dropHighlight.wantsLayer = true
         dropHighlight.layer?.cornerRadius = Theme.paneRadius
-        dropHighlight.layer?.backgroundColor = Theme.accentText.withAlphaComponent(0.2).cgColor
-        dropHighlight.layer?.borderColor = Theme.accentText.cgColor
         dropHighlight.layer?.borderWidth = 1.5
         dropHighlight.isHidden = true
         addSubview(dropHighlight)
+        applyTheme()
+    }
+
+    func applyTheme() {
+        dropHighlight.layer?.backgroundColor = Theme.accentText.withAlphaComponent(0.2).cgColor
+        dropHighlight.layer?.borderColor = Theme.accentText.cgColor
     }
 
     @available(*, unavailable)
@@ -70,17 +78,38 @@ final class PaneLayoutView: NSView {
         nil
     }
 
+    func applyDensity() {
+        gapConstraints.forEach { $0.constant = Theme.paneGap }
+        splitViews(in: hostView).forEach { $0.adjustSubviews() }
+    }
+
+    private func splitViews(in view: NSView) -> [SplitView] {
+        view.subviews.flatMap { ([$0 as? SplitView].compactMap { $0 }) + splitViews(in: $0) }
+    }
+
     /// Rebuilds only when the arrangement changed, so typing and selections are not disturbed.
     /// Returns true if it rebuilt.
-    func show(_ tree: PaneTree) -> Bool {
-        if let shownRoot, shownRoot.hasSameShape(as: tree.root) {
-            updatePanes(tree)
-            return false
+    func show(_ stage: PaneStage, focused: PaneID, animated: Bool) -> Bool {
+        let isSame = shownStage?.hasSameShape(as: stage) == true
+        if !isSame {
+            if animated, shownStage != nil { fadeToNextPanes() }
+            rebuild(stage)
         }
-        shownRoot = tree.root
-        rebuild(tree: tree)
-        updatePanes(tree)
-        return true
+        shownStage = stage
+        updatePanes(stage, focused: focused)
+        return !isSame
+    }
+
+    private static let fadeKey = "panes"
+
+    /// Core Animation fades a picture of the old panes. The new ones are there at once in their final size,
+    /// so each shell hears of one size and typing never waits.
+    private func fadeToNextPanes() {
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = Motion.duration
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        hostView.layer?.add(fade, forKey: Self.fadeKey)
     }
 
     /// The pane under the mouse and the side a dragged tab would go to.
@@ -124,9 +153,9 @@ final class PaneLayoutView: NSView {
         }
     }
 
-    private func rebuild(tree: PaneTree) {
+    private func rebuild(_ stage: PaneStage) {
         hostView.subviews.forEach { $0.removeFromSuperview() }
-        let built = build(node: tree.root, isSplit: tree.paneIDs().count > 1)
+        let built = build(node: stage.root, isSplit: stage.hasHeader)
         built.frame = hostView.bounds
         built.autoresizingMask = [.width, .height]
         hostView.addSubview(built)
@@ -163,7 +192,7 @@ final class PaneLayoutView: NSView {
 
     /// Also takes the terminal back from the Agents page.
     private func attachTerminal(to chrome: PaneChromeView) {
-        guard let term = delegate?.paneLayoutView(self, sessionFor: chrome.paneID)?.terminalView,
+        guard let term = delegate?.paneLayoutView(self, sessionFor: chrome.paneID)?.view,
               term.superview !== chrome.contentView
         else { return }
         term.translatesAutoresizingMaskIntoConstraints = false
@@ -176,14 +205,15 @@ final class PaneLayoutView: NSView {
         ])
     }
 
-    private func updatePanes(_ tree: PaneTree) {
+    private func updatePanes(_ stage: PaneStage, focused: PaneID) {
         for chrome in paneViews(in: hostView) {
             attachTerminal(to: chrome)
             chrome.update(
                 title: delegate?.paneLayoutView(self, titleOf: chrome.paneID) ?? "",
-                focused: chrome.paneID == tree.focusedPaneID,
+                focused: chrome.paneID == focused,
                 status: delegate?.paneLayoutView(self, statusOf: chrome.paneID) ?? .noAgent
             )
+            chrome.hiddenCount = stage.hiddenCount
         }
     }
 }
@@ -293,6 +323,10 @@ extension PaneLayoutView: PaneChromeViewDelegate {
 
     func paneChromeView(_ view: PaneChromeView, didAnswerContinue continues: Bool) {
         delegate?.paneLayoutView(self, didAnswerContinue: continues, paneID: view.paneID)
+    }
+
+    func paneChromeViewDidRequestAllPanes(_ view: PaneChromeView) {
+        delegate?.paneLayoutViewDidRequestAllPanes(self)
     }
 }
 

@@ -21,7 +21,7 @@ struct DeskHeader: View {
                     if let worktree = detail.worktree { way(worktree) }
                     Spacer(minLength: 0)
                     if let action = detail.worktree?.step.action, action != .startClaude {
-                        NextStepButton(action: action, press: actions.nextStep, shortcut: "⇧⌘M").fixedSize()
+                        NextStepButton(action: action, press: actions.nextStep, shortcut: model.shortcuts.shortcut(for: .nextStep)?.symbols).fixedSize()
                     }
                 }
             }
@@ -68,9 +68,14 @@ struct DeskHeader: View {
         }
     }
 
+    private var tabsHint: String {
+        let changes = model.shortcuts.hint("Changes", for: .changes)
+        return model.showsBrowser ? "\(changes), \(model.shortcuts.hint("Browser", for: .browser))" : changes
+    }
+
     private var tabs: some View {
         PageTabs(items: pages, selected: model.shownPage, select: actions.showPage)
-            .help(model.showsBrowser ? "⇧⌘R shows the changes, ⇧⌘B the browser" : "⇧⌘R switches between them")
+            .help(tabsHint)
     }
 
     private var pages: [PageTabs<DeskPage>.Item] {
@@ -90,7 +95,7 @@ struct DeskHeader: View {
             .fixedSize(horizontal: false, vertical: true)
             Button(DashboardAction.moveToCopy.title) { actions.press(.moveToCopy) }
                 .buttonStyle(DashboardButtonStyle(kind: .filled)).fixedSize()
-                .help(DashboardAction.moveToCopy.hint)
+                .help(DashboardAction.moveToCopy.hint(model.shortcuts))
         }
     }
 
@@ -110,7 +115,7 @@ struct DeskHeader: View {
             ForEach(detail.controls.shown, id: \.self) { action in
                 Button { actions.press(action) } label: { label(action) }
                     .buttonStyle(DashboardButtonStyle(kind: action == .startNow || action == .reopen ? .accent : .filled))
-                    .help(action.hint)
+                    .help(action.hint(model.shortcuts))
                     .popover(isPresented: action == .tryIt ? $model.showsTryIt : .constant(false), arrowEdge: .bottom) {
                         TryItView(model: model, folder: detail.folder, onRun: actions.runTry)
                     }
@@ -118,7 +123,7 @@ struct DeskHeader: View {
             if !detail.controls.more.isEmpty {
                 Menu {
                     ForEach(detail.controls.more, id: \.self) { action in
-                        Button { actions.press(action) } label: { Label(action.title, systemImage: action.symbol) }.help(action.hint)
+                        Button { actions.press(action) } label: { Label(action.title, systemImage: action.symbol) }.help(action.hint(model.shortcuts))
                     }
                 } label: {
                     Image(systemName: "ellipsis").frame(width: 28, height: 28)

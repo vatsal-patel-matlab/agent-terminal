@@ -1,3 +1,4 @@
+import AgentCore
 import AppKit
 import SwiftUI
 
@@ -15,20 +16,21 @@ final class SearchTip {
         self.defaults = defaults
     }
 
-    func showOnce(under button: NSView, onTry: @escaping () -> Void) {
+    func showOnce(under button: NSView, shortcuts: ShortcutRules, onTry: @escaping () -> Void) {
         guard !defaults.bool(forKey: Self.shownKey) else { return }
         Task { [weak self, weak button] in
             try? await Task.sleep(for: .seconds(Self.delay))
             guard let self, let button else { return }
-            show(under: button, onTry: onTry)
+            show(under: button, shortcuts: shortcuts, onTry: onTry)
         }
     }
 
-    private func show(under button: NSView, onTry: @escaping () -> Void) {
+    private func show(under button: NSView, shortcuts: ShortcutRules, onTry: @escaping () -> Void) {
         // Not in front: then it waits for the next start.
         guard let window = button.window, window.isKeyWindow else { return }
         defaults.set(true, forKey: Self.shownKey)
         let view = SearchTipView(
+            shortcuts: shortcuts,
             onTry: { [weak self] in
                 self?.popover.close()
                 onTry()
@@ -36,7 +38,7 @@ final class SearchTip {
             onClose: { [weak self] in self?.popover.close() }
         )
         popover.behavior = .applicationDefined
-        popover.appearance = NSAppearance(named: .darkAqua)
+        popover.appearance = Theme.appearance
         let content = NSHostingController(rootView: view)
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
@@ -46,6 +48,7 @@ final class SearchTip {
 }
 
 struct SearchTipView: View {
+    let shortcuts: ShortcutRules
     let onTry: () -> Void
     let onClose: () -> Void
 
@@ -59,8 +62,8 @@ struct SearchTipView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Color(nsColor: Theme.mutedText))
                 .fixedSize(horizontal: false, vertical: true)
-            line("Search", "⇧⌘P")
-            line("All keyboard shortcuts", "⌘/")
+            line("Search", .palette)
+            line("All keyboard shortcuts", .shortcuts)
             HStack {
                 Button("Got It", action: onClose).buttonStyle(DashboardButtonStyle(kind: .quiet))
                 Spacer()
@@ -72,11 +75,11 @@ struct SearchTipView: View {
         .frame(width: 290)
     }
 
-    private func line(_ title: String, _ shortcut: String) -> some View {
+    private func line(_ title: String, _ action: AppAction) -> some View {
         HStack {
             Text(title).font(.system(size: 12))
             Spacer()
-            KeycapsView(shortcut: shortcut)
+            if let keys = shortcuts.shortcut(for: action)?.symbols { KeycapsView(shortcut: keys) }
         }
     }
 }

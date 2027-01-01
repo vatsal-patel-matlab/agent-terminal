@@ -15,7 +15,7 @@ enum DoneRing {
 
     /// Three slow flashes at the moment the agent finishes.
     static func pulse(_ layer: CALayer?) {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard Motion.isAllowed else { return }
         let pulse = CABasicAnimation(keyPath: "borderColor")
         pulse.fromValue = Theme.statusDone.cgColor
         pulse.toValue = Theme.statusDone.withAlphaComponent(0.15).cgColor

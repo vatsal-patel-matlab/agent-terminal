@@ -29,6 +29,7 @@ protocol PaneChromeViewDelegate: AnyObject {
     func paneChromeView(_ view: PaneChromeView, didAnswerResume resume: Bool)
     func paneChromeViewLimitState(_ view: PaneChromeView) -> LimitContinue.State?
     func paneChromeView(_ view: PaneChromeView, didAnswerContinue continues: Bool)
+    func paneChromeViewDidRequestAllPanes(_ view: PaneChromeView)
 }
 
 struct PaneGitBarState {
@@ -43,9 +44,10 @@ struct PaneGitBarState {
 /// The rounded card around one terminal.
 /// Side by side, each card has a header, so it is clear which one its close button closes.
 @MainActor
-final class PaneChromeView: NSView {
-    private static let headerHeight: CGFloat = 32
-    private static let inset: CGFloat = 8
+final class PaneChromeView: NSView, Themed {
+    private static var headerHeight: CGFloat { Density.current.paneHeaderHeight }
+    /// Between the terminal and the edge, as chosen in the settings.
+    static var inset: CGFloat = 8
 
     let paneID: PaneID
     let contentView = NSView()
@@ -60,10 +62,25 @@ final class PaneChromeView: NSView {
     private let footer = PaneFooterView()
     private var gitBar: GitBarView { footer.gitBar }
     private var status: AgentStatus = .noAgent
+    private var isFocused = false
 
     private lazy var closeButton = StripIconButton(symbol: "xmark", label: "Close", pointSize: 9) { [weak self] in
         guard let self else { return }
         delegate?.paneChromeViewDidRequestClose(self)
+    }
+
+    private lazy var hiddenButton = HiddenPanesButton { [weak self] in
+        guard let self else { return }
+        delegate?.paneChromeViewDidRequestAllPanes(self)
+    }
+
+    /// Panes of this tab that focus mode hides.
+    var hiddenCount = 0 {
+        didSet {
+            guard hiddenCount != oldValue else { return }
+            hiddenButton.show(count: hiddenCount)
+            needsLayout = true
+        }
     }
 
     init(paneID: PaneID, isSplit: Bool) {
@@ -71,7 +88,6 @@ final class PaneChromeView: NSView {
         self.isSplit = isSplit
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = Theme.terminal.cgColor
         layer?.cornerRadius = Theme.paneRadius
         layer?.masksToBounds = true
 
@@ -153,8 +169,22 @@ final class PaneChromeView: NSView {
             addSubview(statusIcon)
             addSubview(titleLabel)
             addSubview(closeButton)
+            addSubview(hiddenButton)
         }
         addSubview(borderView)
+        applyTheme()
+    }
+
+    func applyTheme() {
+        layer?.backgroundColor = Theme.surface(Theme.terminal).cgColor
+        showFocus()
+        // The padding comes with the theme.
+        needsLayout = true
+    }
+
+    private func showFocus() {
+        titleLabel.textColor = isFocused ? Theme.text : Theme.mutedText
+        DoneRing.update(borderView.layer, status: status, width: 3, otherwise: (borderColor(focused: isFocused), 1))
     }
 
     @available(*, unavailable)
@@ -166,11 +196,11 @@ final class PaneChromeView: NSView {
         let iconChanged = (self.status == .noAgent) != (status == .noAgent)
         let justFinished = status == .done && self.status != .done
         self.status = status
+        isFocused = focused
         titleLabel.stringValue = title
-        titleLabel.textColor = focused ? Theme.text : Theme.mutedText
         statusIcon.update(status)
         footer.resumeBar.isHidden = delegate?.paneChromeViewOffersResume(self) != true
-        DoneRing.update(borderView.layer, status: status, width: 3, otherwise: (borderColor(focused: focused), 1))
+        showFocus()
         if justFinished {
             DoneRing.pulse(borderView.layer)
         }
@@ -272,11 +302,15 @@ final class PaneChromeView: NSView {
             x: 14, y: middle - iconSize / 2, width: iconSize, height: iconSize
         )
         statusIcon.isHidden = !hasIcon
+        let hiddenWidth = hiddenButton.width
+        hiddenButton.frame = NSRect(
+            x: closeButton.frame.minX - 4 - hiddenWidth, y: middle - closeSize / 2, width: hiddenWidth, height: closeSize
+        )
         let titleX: CGFloat = hasIcon ? 34 : 14
         let labelHeight = titleLabel.intrinsicContentSize.height
         titleLabel.frame = NSRect(
             x: titleX, y: middle - labelHeight / 2,
-            width: max(0, closeButton.frame.minX - titleX - 8), height: labelHeight
+            width: max(0, hiddenButton.frame.minX - titleX - 8), height: labelHeight
         )
     }
 

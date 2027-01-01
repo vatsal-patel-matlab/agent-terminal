@@ -22,7 +22,7 @@ struct PageTabs<ID: Hashable>: View {
             }
         }
         .padding(2)
-        .background(Color.white.opacity(0.05))
+        .background(Color(Theme.ink).opacity(0.05))
         .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
         .fixedSize()
     }
@@ -38,7 +38,7 @@ struct PageTabs<ID: Hashable>: View {
         .foregroundStyle(Color(item.id == selected ? Theme.text : Theme.mutedText))
         .padding(.horizontal, 10)
         .frame(height: 22)
-        .background(item.id == selected ? Color.white.opacity(0.11) : .clear)
+        .background(item.id == selected ? Color(Theme.ink).opacity(0.11) : .clear)
         .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius - 2))
         .contentShape(Rectangle())
     }

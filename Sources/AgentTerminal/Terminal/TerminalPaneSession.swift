@@ -15,6 +15,8 @@ protocol TerminalPaneSessionDelegate: AnyObject {
 final class TerminalPaneSession: NSObject, @preconcurrency LocalProcessTerminalViewDelegate {
     let paneID: PaneID
     let terminalView: AgentTerminalView
+    /// What a tab or the Agents page shows.
+    let view: TerminalBox
     weak var delegate: TerminalPaneSessionDelegate?
     private let socketPath: String?
     private(set) var startDirectory: String
@@ -25,6 +27,7 @@ final class TerminalPaneSession: NSObject, @preconcurrency LocalProcessTerminalV
         self.socketPath = socketPath
         self.startDirectory = startDirectory
         terminalView = AgentTerminalView(frame: .zero)
+        view = TerminalBox(terminalView: terminalView)
         super.init()
         terminalView.processDelegate = self
         terminalView.onMouseDown = { [weak self] in

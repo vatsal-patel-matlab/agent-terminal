@@ -111,7 +111,7 @@ final class NewTaskSheet: NSObject {
         )
         let sheet = NSWindow(contentViewController: NSHostingController(rootView: root))
         sheet.styleMask = [.titled]
-        sheet.appearance = window.appearance
+        ThemedWindows.add(sheet)
         self.sheet = sheet
         window.beginSheet(sheet)
     }

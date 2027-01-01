@@ -3,7 +3,7 @@ import AppKit
 
 /// The slim bar under the terminal. Shown only while the pane has queued prompts.
 @MainActor
-final class QueueBarView: NSView {
+final class QueueBarView: NSView, Themed {
     var onToggle: (() -> Void)?
     var onPause: (() -> Void)?
     var onResume: (() -> Void)?
@@ -11,6 +11,7 @@ final class QueueBarView: NSView {
     var onSendAgain: (() -> Void)?
     var onRemoveFirst: (() -> Void)?
 
+    private var isPaused = false
     private let summary = NSTextField(labelWithString: "")
     private let action = NSButton(title: "Pause", target: nil, action: nil)
     private let extra = NSButton(title: "Send again", target: nil, action: nil)
@@ -35,6 +36,11 @@ final class QueueBarView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    func applyTheme() {
+        summary.textColor = Theme.text
+        layer?.backgroundColor = (isPaused ? Theme.statusPermission.withAlphaComponent(0.18) : Theme.hover).cgColor
+    }
 
     func update(_ queue: PromptQueue) {
         isHidden = queue.items.isEmpty
@@ -65,8 +71,8 @@ final class QueueBarView: NSView {
             extra.isHidden = true
             remove.isHidden = true
         }
-        summary.textColor = Theme.text
-        layer?.backgroundColor = (queue.isPaused ? Theme.statusPermission.withAlphaComponent(0.18) : Theme.hover).cgColor
+        isPaused = queue.isPaused
+        applyTheme()
         setAccessibilityLabel(queue.isPaused ? "queue paused" : "\(queue.items.count) prompts queued")
         needsLayout = true
     }

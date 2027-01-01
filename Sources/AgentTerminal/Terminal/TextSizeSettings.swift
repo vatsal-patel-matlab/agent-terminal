@@ -37,7 +37,7 @@ struct TextSizeSection: View {
         Section("Terminal") {
             Stepper(value: Binding(get: { textSize.points }, set: textSize.set), in: TextSizeRule.allowed) {
                 Text("Text size: \(textSize.points) points")
-                Text("For all terminals. ⌘+ makes the text bigger and ⌘- smaller.")
+                Text("For all terminals. The View menu can also change it, and the size in one terminal.")
             }
             Button("Normal Text Size", action: textSize.makeNormal)
                 .disabled(textSize.points == TextSizeRule.normal)

@@ -11,7 +11,7 @@ final class FormSheet {
         guard window.attachedSheet == nil else { return }
         let sheet = NSWindow(contentViewController: NSHostingController(rootView: form))
         sheet.styleMask = [.titled]
-        sheet.appearance = window.appearance
+        ThemedWindows.add(sheet)
         self.sheet = sheet
         window.beginSheet(sheet)
     }

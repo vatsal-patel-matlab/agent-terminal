@@ -4,7 +4,7 @@ import AppKit
 /// Shows one agent status. Only Working keeps moving, so movement always means "busy".
 /// Clicks pass through to the tab or header underneath.
 @MainActor
-final class StatusIconView: NSView {
+final class StatusIconView: NSView, Themed {
     static let size: CGFloat = 16
 
     private var status: AgentStatus = .noAgent
@@ -34,6 +34,8 @@ final class StatusIconView: NSView {
         }
     }
 
+    func applyTheme() { rebuild() }
+
     /// Layers lose their animations when the view leaves the window.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -50,7 +52,7 @@ final class StatusIconView: NSView {
     }
 
     private var allowsMotion: Bool {
-        window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        window != nil && Motion.isAllowed
     }
 
     private func rebuild() {

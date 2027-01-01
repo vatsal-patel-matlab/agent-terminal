@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Small editor for one review comment. Cmd+Return adds; Esc cancels.
 @MainActor
-final class CommentEditor: NSView, NSTextViewDelegate {
+final class CommentEditor: NSView, NSTextViewDelegate, Themed {
     static let height: CGFloat = 138
     var onAdd: ((String) -> Void)?
     var onCancel: (() -> Void)?
@@ -21,21 +21,24 @@ final class CommentEditor: NSView, NSTextViewDelegate {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.backgroundColor = Theme.raised.cgColor
-        layer?.borderColor = Theme.accentText.cgColor
         layer?.borderWidth = 1
         layer?.cornerRadius = Theme.paneRadius
         title.font = .systemFont(ofSize: 12, weight: .medium)
-        title.textColor = Theme.mutedText
         title.lineBreakMode = .byTruncatingMiddle
         placeholder.font = .systemFont(ofSize: 13)
-        placeholder.textColor = Theme.mutedText
         placeholder.setAccessibilityElement(false)
         setUpTextView()
         buttons.sizingOptions = []
         [title, scroll, placeholder, buttons].forEach(addSubview)
         setAccessibilityLabel("Comment")
         isHidden = true
+        applyTheme()
+    }
+
+    func applyTheme() {
+        layer?.backgroundColor = Theme.raised.cgColor
+        layer?.borderColor = Theme.accentText.cgColor
+        [title, placeholder].forEach { $0.textColor = Theme.mutedText }
     }
 
     @available(*, unavailable)

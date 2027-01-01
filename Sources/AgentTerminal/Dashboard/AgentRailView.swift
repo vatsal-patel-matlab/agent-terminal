@@ -14,7 +14,7 @@ struct AgentRailView: View {
             if !model.limits.isEmpty { AccountLimitsView(accounts: model.limits) }
             if !model.empty {
                 Button(action: actions.newTask) {
-                    ButtonFace(title: "New agent", symbol: "plus", shortcut: "⇧⌘N").frame(maxWidth: .infinity)
+                    ButtonFace(title: "New agent", symbol: "plus", shortcut: model.shortcuts.shortcut(for: .newTask)?.symbols).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(DashboardButtonStyle(kind: .filled, fillsWidth: true))
                 .padding(12)
@@ -83,7 +83,7 @@ struct AgentRailView: View {
                 ForEach(model.sections) { section in
                     sectionHead(section)
                     ForEach(section.rows) { row in
-                        AgentRowView(row: row, actions: actions)
+                        AgentRowView(row: row, density: model.density, actions: actions)
                     }
                 }
             }

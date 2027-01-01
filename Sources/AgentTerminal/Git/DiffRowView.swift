@@ -13,8 +13,10 @@ final class DiffKeyTable: NSTableView {
 
 /// Draws the selection in our colour, with a bar at the left edge.
 @MainActor
-final class DiffSelectionRow: NSTableRowView {
+final class DiffSelectionRow: NSTableRowView, Themed {
     private static let barWidth: CGFloat = 3
+
+    func applyTheme() { needsDisplay = true }
 
     override func drawSelection(in dirtyRect: NSRect) {
         Theme.selection.setFill()
@@ -26,7 +28,7 @@ final class DiffSelectionRow: NSTableRowView {
 
 /// One row of the diff. It draws itself, because layout per row is too slow for 50,000 lines.
 @MainActor
-final class DiffRowView: NSTableCellView {
+final class DiffRowView: NSTableCellView, Themed {
     struct FileHeader {
         var file: DiffFile
         var folded: Bool
@@ -40,12 +42,14 @@ final class DiffRowView: NSTableCellView {
         case file(FileHeader)
         case hunk(String, action: String?)
         case line(DiffLine, mate: DiffLine?)
-        case message(String, NSColor)
+        case message(String, isWarning: Bool)
     }
 
     private var content = Content.empty
 
     override var isFlipped: Bool { true }
+
+    func applyTheme() { needsDisplay = true }
 
     static func height(of row: DiffRow?, in list: DiffRowList, hasSubtitle: Bool, width: CGFloat) -> CGFloat {
         switch row {
@@ -67,7 +71,7 @@ final class DiffRowView: NSTableCellView {
             ))
         case .binary(let index):
             let size = list.files[index].byteSize.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
-            showMessage("Not a text file, " + (size ?? "size unknown"), color: Theme.mutedText)
+            showMessage("Not a text file, " + (size ?? "size unknown"))
         case .hunk(let file, let hunk):
             let text = Self.place(of: list.files[file].hunks[hunk])
             show(.hunk(text, action: hunkAction), spoken: text)
@@ -75,7 +79,7 @@ final class DiffRowView: NSTableCellView {
             let line = list.files[file].hunks[hunk].lines[index]
             show(.line(line, mate: list.mate(file: file, hunk: hunk, line: index)), spoken: "\(DiffLineDrawing.word(line.kind)) \(line.text)")
         case .tooLarge:
-            showMessage("These changes are too large to show line by line", color: Theme.statusPermission)
+            showMessage("These changes are too large to show line by line", isWarning: true)
         }
     }
 
@@ -89,8 +93,8 @@ final class DiffRowView: NSTableCellView {
         needsDisplay = true
     }
 
-    private func showMessage(_ text: String, color: NSColor) {
-        show(.message(text, color), spoken: text)
+    private func showMessage(_ text: String, isWarning: Bool = false) {
+        show(.message(text, isWarning: isWarning), spoken: text)
     }
 
     private func showFile(_ header: FileHeader) {
@@ -116,7 +120,8 @@ final class DiffRowView: NSTableCellView {
         case .file(let header): DiffFileHeaderDrawing.draw(header, in: bounds)
         case .hunk(let text, let action): DiffLineDrawing.drawHunk(text, action: action, in: bounds)
         case .line(let line, let mate): DiffLineDrawing.draw(line, mate: mate, in: bounds)
-        case .message(let text, let color):
+        case .message(let text, let isWarning):
+            let color = isWarning ? Theme.statusPermission : Theme.mutedText
             DiffInk.draw(text, font: .systemFont(ofSize: 12), color: color, in: bounds.insetBy(dx: 28, dy: 0))
         }
     }

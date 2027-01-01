@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Plain text of several lines. Return makes a new line, Cmd+Return sends.
 @MainActor
-final class SubmitTextView: NSTextView {
+final class SubmitTextView: NSTextView, Themed {
     static let escapeKey: UInt16 = 53
     private static let returnKey: UInt16 = 36
     var onEscape: (() -> Void)?
@@ -17,8 +17,7 @@ final class SubmitTextView: NSTextView {
         isRichText = false
         allowsUndo = true
         font = .systemFont(ofSize: 13)
-        textColor = Theme.text
-        insertionPointColor = Theme.accentText
+        applyTheme()
         drawsBackground = false
         isVerticallyResizable = true
         autoresizingMask = .width
@@ -30,6 +29,11 @@ final class SubmitTextView: NSTextView {
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
+    }
+
+    func applyTheme() {
+        textColor = Theme.text
+        insertionPointColor = Theme.accentText
     }
 
     override func cancelOperation(_ sender: Any?) {
