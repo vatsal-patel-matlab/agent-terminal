@@ -123,15 +123,28 @@ struct AppearanceTests {
         var body: some View { SwiftUI.Color(Theme.raised) }
     }
 
-    /// The bitmap has the colours of the screen, so they are only nearly the same.
+    /// Compared with the same colour drawn the same way, because each screen changes colours a little.
     private func shows(_ theme: ThemePalette, in view: NSView) throws -> Bool {
+        let references = try ThemePalette.builtIn.map { palette in
+            let reference = NSHostingView(rootView: SwiftUI.Color(Theme.color(palette.raised)))
+            reference.frame = view.bounds
+            view.superview?.addSubview(reference)
+            defer { reference.removeFromSuperview() }
+            return (palette.id, try middleColor(of: reference))
+        }
+        // Views that are not drawn at all would look the same too.
+        try #require(Set(references.map(\.1)).count > 1, "\(references)")
+        let seen = try middleColor(of: view)
+        let isShown = references.contains { $0.0 == theme.id && $0.1 == seen }
+        if !isShown { Issue.record("\(theme.id) not shown, seen=\(seen.text) references=\(references.map { "\($0.0) \($0.1.text)" })") }
+        return isShown
+    }
+
+    private func middleColor(of view: NSView) throws -> HexColor {
         view.layoutSubtreeIfNeeded()
         let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: image)
-        let seen = HexColor(try #require(image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2))).value
-        return [16, 8, 0].allSatisfy { shift in
-            abs(Int(seen >> shift & 0xFF) - Int(theme.raised.value >> shift & 0xFF)) < 9
-        }
+        return HexColor(try #require(image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)))
     }
 
     @Test func brokenAndMissingImagesAreNoImage() async throws {
