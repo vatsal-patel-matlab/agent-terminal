@@ -30,9 +30,7 @@ final class QueueController {
 
     func add(_ text: String, to pane: PaneID) -> QueueText.Problem? {
         var queue = queues[pane] ?? PromptQueue()
-        let status = workspace.store.status(of: pane)
-        let ready = status == .ready || status == .done
-        let problem = queue.add(text, claudeReady: ready)
+        let problem = queue.add(text, claudeReady: workspace.store.status(of: pane).isReadyForPrompt)
         queues[pane] = queue
         onChange?()
         return problem
@@ -61,8 +59,7 @@ final class QueueController {
     }
 
     func resume(_ pane: PaneID) {
-        let status = workspace.store.status(of: pane)
-        queues[pane]?.resume(now: Date(), readyToSend: status == .ready || status == .done)
+        queues[pane]?.resume(now: Date(), readyToSend: workspace.store.status(of: pane).isReadyForPrompt)
         schedule(pane)
         onChange?()
     }

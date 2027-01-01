@@ -5,6 +5,10 @@ import SwiftTerm
 final class AgentTerminalView: LocalProcessTerminalView {
     var onMouseDown: (() -> Void)?
     var onPaste: (() -> Void)?
+    /// What a ⌘-click may have meant, and whether it was underlined as a link.
+    var onOpenFile: (([PathInText], Bool) -> Void)?
+    var clickedPaths: [PathInText] = []
+    private(set) var mouseDownPoint: NSPoint?
 
     override init(frame: NSRect) {
         var options = TerminalOptions.default
@@ -16,7 +20,7 @@ final class AgentTerminalView: LocalProcessTerminalView {
         } catch {
             Log.terminal.error("metal renderer disabled: \(String(describing: error), privacy: .public)")
         }
-        font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        font = Self.font(ofSize: TextSizeRule.normal)
         lineSpacing = 1.15
         nativeBackgroundColor = Theme.terminal
         nativeForegroundColor = Theme.text
@@ -29,6 +33,23 @@ final class AgentTerminalView: LocalProcessTerminalView {
         ignoreProgressReports()
         hideScrollerIfUnused()
         acceptDrops()
+    }
+
+    private static func font(ofSize points: Int) -> NSFont {
+        .monospacedSystemFont(ofSize: CGFloat(points), weight: .regular)
+    }
+
+    /// With a visible size, SwiftTerm's font setter also resets the terminal. Then a running program loses
+    /// its hidden cursor and its arrow keys. So the font changes at size zero, and going back to the real
+    /// size gives the shell its new rows and columns, just like a resized window.
+    func setTextSize(_ points: Int) {
+        let newFont = Self.font(ofSize: points)
+        guard newFont.pointSize != font.pointSize else { return }
+        let size = frame.size
+        setFrameSize(.zero)
+        font = newFont
+        setFrameSize(size)
+        hideScrollerIfUnused()
     }
 
     /// SwiftTerm draws a blue line for these (OSC 9;4). The status icon already shows that Claude works.
@@ -47,8 +68,14 @@ final class AgentTerminalView: LocalProcessTerminalView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        mouseDownPoint = event.locationInWindow
         onMouseDown?()
         super.mouseDown(with: event)
+    }
+
+    /// SwiftTerm would open any file with its default app, and that runs scripts.
+    override func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {
+        if !openIfFile(link) { super.requestOpenLink(source: source, link: link, params: params) }
     }
 
     override func paste(_ sender: Any) {

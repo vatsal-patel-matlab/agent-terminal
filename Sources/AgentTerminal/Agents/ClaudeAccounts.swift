@@ -36,8 +36,9 @@ final class ClaudeAccounts: ObservableObject {
     /// A folder that no command names still opens its own account, and never another one.
     func account(in folder: String?) -> ClaudeAccount {
         guard let folder else { return all[0] }
-        if let known = all.first(where: { $0.folder == folder }) { return known }
-        return GitPaths.exists(folder) ? .inFolder(folder, home: search.home) : all[0]
+        let own = ClaudeAccount.inFolder(folder, home: search.home)
+        if let known = all.first(where: { $0.id == own.id }) { return known }
+        return GitPaths.exists(folder) ? own : all[0]
     }
 
     func isConnected(_ account: ClaudeAccount) -> Bool {

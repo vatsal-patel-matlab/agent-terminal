@@ -17,7 +17,7 @@ extension WorkspaceController {
         sheet.present(
             on: window, agentName: model.title(of: source), destinations: destinations,
             uncommitted: uncommitted,
-            canAskSummary: store.status(of: source) == .ready || store.status(of: source) == .done,
+            canAskSummary: store.status(of: source).isReadyForPrompt,
             parts: handoffParts(from: source, summary: lastMessages[source] ?? ""),
             onHandOff: { [weak self] draft in self?.sendHandoff(draft, from: source) },
             onAskSummary: { [weak self] in

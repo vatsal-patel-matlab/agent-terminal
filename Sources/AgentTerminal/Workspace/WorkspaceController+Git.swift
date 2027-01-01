@@ -42,7 +42,7 @@ extension WorkspaceController: GitPaneSource {
         return PaneGitBarState(
             status: snapshot?.status, commitsAhead: snapshot?.commitsAhead ?? 0,
             sharedWith: gitMonitor?.sharedFolderWarning(for: pane),
-            inGitFolder: snapshot != nil, visible: showGitBar
+            inGitFolder: snapshot != nil, visible: showGitBar, context: context(of: pane)
         )
     }
 
@@ -202,7 +202,15 @@ extension WorkspaceController: GitPaneSource {
         } else {
             refreshUI()
         }
-        guard let command, let session = sessions[pane] else { return pane }
+        if let command { typeStartCommand(command, in: pane) }
+        return pane
+    }
+
+    /// The one way to run a command that the user chose in a tab. It is typed when the shell is ready.
+    /// No message is shown when the app does it by itself.
+    func typeStartCommand(_ command: String, in pane: PaneID, byUser: Bool = true) {
+        guard let session = sessions[pane] else { return }
+        startCommands[pane]?.stop()
         let starter = StartCommand()
         startCommands[pane] = starter
         starter.start(
@@ -212,10 +220,13 @@ extension WorkspaceController: GitPaneSource {
             onNotReady: { [weak self] in
                 self?.startingAgents[pane] = nil
                 self?.pendingTasks[pane] = nil
-                self?.showGitNotice(StartCommand.notReadyMessage)
+                if byUser {
+                    self?.showGitNotice(StartCommand.notReadyMessage)
+                } else {
+                    self?.logNotResumed(pane, reason: "shell not ready")
+                }
             }
         )
-        return pane
     }
 
     // MARK: Messages
@@ -227,15 +238,19 @@ extension WorkspaceController: GitPaneSource {
 
     /// Now if Claude is ready, into its queue if it is busy. False when neither worked.
     func deliver(_ text: String, to pane: PaneID) -> Bool {
-        let situation = promptSituation(of: pane)
-        if trySendPrompt(text, to: pane) { return true }
-        if situation.status.isMidTurn {
-            guard let problem = queue.add(text, to: pane) else { return true }
-            showGitNotice(QueueText.message(for: problem))
-        } else {
-            showGitNotice(PromptRule.reason(text, in: situation) ?? PromptProblem.notReady)
-        }
+        guard let problem = deliveryProblem(text, to: pane) else { return true }
+        showGitNotice(problem)
         return false
+    }
+
+    /// Delivers the text the same way. Nil when it worked, else why not.
+    func deliveryProblem(_ text: String, to pane: PaneID) -> String? {
+        let situation = promptSituation(of: pane)
+        if trySendPrompt(text, to: pane) { return nil }
+        guard situation.status.isMidTurn else {
+            return PromptRule.reason(text, in: situation) ?? PromptProblem.notReady
+        }
+        return queue.add(text, to: pane).map(QueueText.message)
     }
 
     func askClaude(_ text: String, in path: String) {

@@ -33,6 +33,8 @@ protocol PaneLayoutViewDelegate: AnyObject {
     func paneLayoutView(_ view: PaneLayoutView, gitOf paneID: PaneID) -> PaneGitBarState
     func paneLayoutView(_ view: PaneLayoutView, didRequestReview paneID: PaneID)
     func paneLayoutView(_ view: PaneLayoutView, didRequestNewTask paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, offersResume paneID: PaneID) -> Bool
+    func paneLayoutView(_ view: PaneLayoutView, didAnswerResume resume: Bool, paneID: PaneID)
 }
 
 @MainActor
@@ -273,6 +275,14 @@ extension PaneLayoutView: PaneChromeViewDelegate {
 
     func paneChromeViewDidRequestNewTask(_ view: PaneChromeView) {
         delegate?.paneLayoutView(self, didRequestNewTask: view.paneID)
+    }
+
+    func paneChromeViewOffersResume(_ view: PaneChromeView) -> Bool {
+        delegate?.paneLayoutView(self, offersResume: view.paneID) ?? false
+    }
+
+    func paneChromeView(_ view: PaneChromeView, didAnswerResume resume: Bool) {
+        delegate?.paneLayoutView(self, didAnswerResume: resume, paneID: view.paneID)
     }
 }
 

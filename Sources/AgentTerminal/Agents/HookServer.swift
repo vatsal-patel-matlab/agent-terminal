@@ -42,6 +42,8 @@ final class HookServer {
     var onRequest: ((String, Data, Bool, HookReply) -> Void)?
     /// A command for the browser of a pane. Also on the main thread.
     var onBrowserRequest: ((String, Data, HookReply) -> Void)?
+    /// What Claude told its status line. Also on the main thread.
+    var onStatusReport: ((String, Data) -> Void)?
     private let queue = DispatchQueue(label: "dev.agentterminal.hooks")
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: HookConnection] = [:]
@@ -239,6 +241,8 @@ private final class HookConnection {
             deliver { $0.onRequest?(paneID, body, canAnswer, $1) }
         case .browser(let paneID, let body):
             deliver { $0.onBrowserRequest?(paneID, body, $1) }
+        case .status(let paneID, let body):
+            deliver { server, _ in server.onStatusReport?(paneID, body) }
         case .bad(let status):
             write(status: status, body: Data())
         }

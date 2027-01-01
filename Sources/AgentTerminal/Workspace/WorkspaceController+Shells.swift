@@ -6,6 +6,7 @@ extension WorkspaceController {
     func startSession(_ pane: PaneID, directory: String) {
         let session = TerminalPaneSession(paneID: pane, startDirectory: directory, socketPath: socketPath)
         session.delegate = self
+        applyTextSize(to: session)
         sessions[pane] = session
         store.add(pane: pane)
         session.startShell()
@@ -20,12 +21,14 @@ extension WorkspaceController {
         dashboard?.paneClosed(pane)
         store.remove(pane: pane)
         startingAgents[pane] = nil
+        resumeOffers[pane] = nil
         gitMonitor?.paneClosed(pane)
         startCommands[pane]?.stop()
         startCommands[pane] = nil
         pendingTasks[pane] = nil
         browserTurn.end(for: pane)
         lastMessages[pane] = nil
+        usage.remove(pane: pane)
         session.terminateShell()
         Log.app.info("pane closed pane=\(pane, privacy: .public)")
     }
@@ -91,6 +94,8 @@ extension WorkspaceController {
 
     func terminateAll() {
         noteQuitting()
+        // Before the tabs go, or nothing would be left to open again.
+        tabMemory?.finish()
         testRunner.stop()
         Array(sessions.keys).forEach(endSession)
     }

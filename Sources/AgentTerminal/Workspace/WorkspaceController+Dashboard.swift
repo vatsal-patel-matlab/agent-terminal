@@ -26,6 +26,8 @@ extension WorkspaceController {
 
     func handleDashboardHook(pane: PaneID, event: HookEvent) {
         dashboard?.handle(pane: pane, event: event)
+        // The context of the session before is not shown any more.
+        if case .sessionStart = event.kind { paneLayout.chrome(of: pane)?.refreshGit() }
         tryStartWaitingTasks()
     }
 
@@ -92,7 +94,7 @@ extension WorkspaceController {
         let plan = StopPlan.make(tabs: tabs, group: group)
         guard let question = plan.question else { return }
         guard CloseConfirmation.confirmStopAll(message: question.message, detail: question.detail) else { return }
-        plan.panesToClose.forEach(removePane)
+        plan.panesToClose.forEach(closeByUser)
     }
 
     func setGoal(_ goal: String, for pane: PaneID) {

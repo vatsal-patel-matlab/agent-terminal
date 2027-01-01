@@ -10,6 +10,7 @@ final class WorkspaceController: NSObject {
     var browserTurn = BrowserTurn()
     let browserSettings: BrowserSettings
     var showSettings: () -> Void = {}
+    var textSize: TextSizeSettings?
     private var keyboardPane: PaneID?
     /// Called with the panes the user can see now.
     var onLookedAt: (([PaneID]) -> Void)?
@@ -40,6 +41,17 @@ final class WorkspaceController: NSObject {
     var mergedCommits: Set<String> = []
     /// Tabs in which Claude was started and has not reported yet.
     var startingAgents: [PaneID: StartingAgent] = [:]
+    /// Conversations that were open when the app closed. Claude starts only when the user asks for it, or chose that in Settings.
+    var resumeOffers: [PaneID: SavedSession] = [:]
+    /// Restored tabs whose Claude still has to be resumed by itself. Typing in one takes it out.
+    var autoResumes: Set<PaneID> = []
+    /// Newest last.
+    var closedTabs: [ClosedTab] = []
+    /// Nil in tests, so they never touch the user's files.
+    var tabMemory: TabMemory?
+    var layouts: SavedItemLibrary<SavedLayout>?
+    var prompts: SavedItemLibrary<SavedPrompt>?
+    let formSheet = FormSheet()
     let newTaskSheet = NewTaskSheet()
     let mergeSheet = MergeSheet()
     let planSheet = BranchPlanSheet()
@@ -53,6 +65,7 @@ final class WorkspaceController: NSObject {
     var dashboardReturnPane: PaneID?
     /// Last Stop message of each pane, kept until the next one or until the pane closes.
     var lastMessages: [PaneID: String] = [:]
+    var usage = UsageBoard()
     var dashboard: DashboardController?
     var handoffSheet: HandoffSheet?
     var handoffSource: PaneID?
@@ -126,13 +139,15 @@ final class WorkspaceController: NSObject {
         connectBrowser()
     }
 
-    /// Opens the first tab, or one tab for each folder that the app was started with.
+    /// Opens the tabs of the last time, or else a first tab. Each folder that the app was started with gets a tab too.
     func bootstrapIfNeeded(folders: [String] = []) {
         guard !didBootstrap else { return }
         didBootstrap = true
-        startSession(model.focusedPane, directory: folders.first ?? homeDirectory)
+        let restored = restoreTabs()
+        if !restored { startSession(model.focusedPane, directory: folders.first ?? homeDirectory) }
         refreshAfterUserFocus()
-        folders.dropFirst().forEach { newTab(in: $0) }
+        folders.dropFirst(restored ? 0 : 1).forEach { newTab(in: $0) }
+        tabMemory?.start { [weak self] in self?.savedWorkspace() }
     }
 
     /// The Agents page lists these itself, so its tab bar leaves them out.
@@ -201,7 +216,7 @@ final class WorkspaceController: NSObject {
 
     func closeTab(_ pane: PaneID) {
         if !confirmClose(pane) { return }
-        removePane(pane)
+        closeByUser(pane)
     }
 
     /// Stop always asks, even when the shell looks idle. Never answers a waiting request.
@@ -215,7 +230,7 @@ final class WorkspaceController: NSObject {
             message: "Stop \"\(model.title(of: pane))\"?",
             detail: detail
         ) else { return }
-        removePane(pane)
+        closeByUser(pane)
     }
 
     func removePane(_ pane: PaneID) {
@@ -373,6 +388,7 @@ final class WorkspaceController: NSObject {
         }
         store.handleKey(key, pane: session.paneID)
         startCommands[session.paneID]?.noteUserTyped()
+        autoResumes.remove(session.paneID)
         // Typing before the start command cancels it.
         if startingAgents[session.paneID]?.typedAt == nil { startingAgents[session.paneID] = nil }
         return false

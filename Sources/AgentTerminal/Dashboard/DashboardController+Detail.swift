@@ -70,6 +70,7 @@ extension DashboardController {
         return DashboardDetail(
             id: row.id, name: row.name, mark: row.mark, meta: meta(row, pane: pane, git: git),
             folder: git?.worktreePath ?? workspace.folder(of: pane),
+            context: workspace.context(of: pane),
             request: requests.oldest(in: pane),
             healthNote: health[pane]?.note(status: status, now: Date())?.text,
             controls: .agent(

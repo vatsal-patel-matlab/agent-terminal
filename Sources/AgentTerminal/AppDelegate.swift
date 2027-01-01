@@ -10,12 +10,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var claudeConnection: ClaudeConnection?
     private var alerts: AlertController?
     private var menuBarItem: MenuBarItem?
+    private var keepAwake: KeepAwake?
     private var requests: RequestController?
     private var inbox: InboxPanel?
     private var store: AgentStore?
     private var updates: UpdateController?
     private var updatePopover: UpdatePopover?
     private var settingsWindow: SettingsWindow?
+    private var globalShortcut: GlobalShortcut?
     private var pendingChange: StatusChange?
     private var handlingHook = false
     /// Folders that arrived before the window was ready.
@@ -65,7 +67,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let workspace = WorkspaceController(
             store: store, socketPath: hookServer.socketPath, accounts: accounts, browserSettings: browserSettings
         )
-        let settingsWindow = SettingsWindow(browser: browserSettings)
+        let textSize = TextSizeSettings(defaults: .standard)
+        workspace.attachTextSize(textSize)
+        let tabSettings = TabSettings(defaults: .standard)
+        workspace.tabMemory = TabMemory(url: PrivateFile.inSupportFolder(SavedWorkspace.fileName), settings: tabSettings)
+        workspace.layouts = SavedItemLibrary()
+        workspace.prompts = SavedItemLibrary()
+        let keepAwake = KeepAwake(store: store, defaults: .standard)
+        self.keepAwake = keepAwake
+        let globalShortcut = GlobalShortcut(defaults: .standard) { [weak self] in
+            self?.workspace?.focusNextWaitingAgent()
+            self?.showMainWindow()
+        }
+        globalShortcut.update()
+        self.globalShortcut = globalShortcut
+        let settingsWindow = SettingsWindow(
+            browser: browserSettings, textSize: textSize, tabs: tabSettings, keepAwake: keepAwake,
+            shortcut: globalShortcut
+        )
         self.settingsWindow = settingsWindow
         workspace.showSettings = { settingsWindow.show() }
         self.workspace = workspace
@@ -90,14 +109,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let updates = UpdateController.live()
         let updatePopover = UpdatePopover(
             updates: updates, button: workspace.tabStrip.updateButton,
-            workingAgents: { [weak store] in store?.summaries.filter { $0.status == .working }.count ?? 0 }
+            workingAgents: { [weak store] in store.map { AgentOverview($0.summaries).workingCount } ?? 0 }
         )
         self.updates = updates
         self.updatePopover = updatePopover
         updates.start()
         guard let inbox else { return }
         let menuTarget = AppMenuTarget(
-            workspace: workspace, claudeConnection: claudeConnection, inbox: inbox, updatePopover: updatePopover
+            workspace: workspace, claudeConnection: claudeConnection, inbox: inbox, updatePopover: updatePopover,
+            palette: CommandPalette(workspace: workspace, defaults: .standard)
         )
         self.menuTarget = menuTarget
         AppMenu.install(menuTarget: menuTarget)
@@ -148,6 +168,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.pendingChange = change
             workspace?.refreshUI()
             menuBarItem?.refresh()
+            self?.keepAwake?.refresh()
+            self?.showDockCount()
             if self?.handlingHook != true {
                 alerts?.handle(change)
             }
@@ -197,10 +219,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hookServer.onBrowserRequest = { [weak workspace] paneID, body, reply in
             workspace?.handleBrowserRequest(paneIDText: paneID, body: body, reply: reply)
         }
+        hookServer.onStatusReport = { [weak workspace] in workspace?.handleStatusReport(paneIDText: $0, body: $1) }
         self.requests = requests
         self.inbox = inbox
         self.alerts = alerts
         self.menuBarItem = menuBarItem
+    }
+
+    @MainActor
+    private func showDockCount() {
+        let count = store.map { AgentOverview($0.summaries).waitingCount } ?? 0
+        NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
     }
 
     @MainActor
@@ -242,6 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        globalShortcut?.stop()
         requests?.releaseAll()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         alerts?.removeAll()

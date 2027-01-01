@@ -151,6 +151,7 @@ extension WorkspaceController {
     func claudeStarted(in pane: PaneID) {
         pendingTasks[pane]?.claudeStarted = true
         startingAgents[pane] = nil
+        resumeOffers[pane] = nil
     }
 
     /// Claude reports its start a moment before it can take a prompt, so this looks again until it can.
@@ -176,8 +177,7 @@ extension WorkspaceController {
         let text = "Claude did not start. Look at the tab."
         guard !task.text.isEmpty else { return showGitNotice(text) }
         if await askGit(text, detail: "The task was not sent:\n\n\(task.text)", button: "Copy task", cancel: "OK") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(task.text, forType: .string)
+            NSPasteboard.general.replace(with: task.text)
         }
     }
 

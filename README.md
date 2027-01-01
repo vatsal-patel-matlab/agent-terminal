@@ -36,6 +36,16 @@ alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'
 - **Connect:** choose **Agent Terminal > Connect Claude Code…** and tick the accounts. Each has its own settings file and its own backup.
 - **Choose:** **Shell > Open Claude Account**, or the account menu in **New Agent Task**. The app remembers your last choice, and **⇧⌘C** opens it in a new tab.
 
+## Your tabs after a restart
+
+After you quit, update or restart, the app opens your tabs again, with their splits, sizes, names and folders. A folder that is gone becomes your home folder, and the app says so.
+
+Claude does not start by itself. A tab where it was open shows **Resume Claude** (**⌥⌘C**), which goes on with the same conversation in the same account. The app saves no terminal text, prompts or commands. To turn this off: **Agent Terminal > Settings… > Open my tabs again when the app starts**.
+
+## Layouts
+
+Save a set of splits that you use often, and open it in one step. **Shell > Layouts > Save Layout…** asks for a name and, if you like, a start command for each terminal, such as `claude` or `npm run dev`. A saved layout is in the same menu. It opens as new tabs and runs its commands. If a folder is missing, that terminal opens in your home folder and its command does not run.
+
 ## Browser
 
 The app has a browser of its own. It is off, so you can go on with your normal one. To use it, open **Agent Terminal > Settings…** (**⌘,**):
@@ -44,6 +54,37 @@ The app has a browser of its own. It is off, so you can go on with your normal o
 - **Let Claude use it:** ask Claude to "test this in the browser". It can open, read, click, fill in, take screenshots and see console errors, one agent at a time. It can then also use the sites where you are logged in there, so this is a separate switch.
 
 If you update from an older version, choose **Agent Terminal > Update Claude Connection…** once before you let Claude use it, and restart open Claude sessions.
+
+## Command palette
+
+Press **⇧⌘P** and type what you want to do, such as `split` or `inbox`. It finds every menu command and every open tab by name, also when you leave letters out. The arrow keys choose, Return runs and Esc closes. What you used last comes first.
+
+## Text size
+
+**⌘+** and **⌘-** make the text bigger and smaller in all terminals at once, and **⌥⌘0** makes it normal again. The app remembers the size. You can also set it in **Agent Terminal > Settings…**.
+
+## Context and limits
+
+The app shows how full the context of each agent is, in the Git bar under its terminal and on the Agents page. Under the list of agents it also shows how much of the 5-hour and 7-day limits each Claude account has used, and when they reset. A warning sign appears from 80% of the context and 90% of a limit. Limits appear only for a Claude subscription, after the first answer.
+
+Claude tells these numbers only to its status line, so **Connect Claude Code…** also changes `statusLine` in your Claude settings:
+
+- **You have a status line:** it goes on as before. Our command runs around it and gives the app a copy of its input.
+- **You have none:** you get one that shows how full the context is, only inside this app.
+
+**Disconnect Claude Code…** puts your own status line back. If you update from an older version, choose **Agent Terminal > Update Claude Connection…** once.
+
+## Small things that help every day
+
+- **Reopen a closed tab:** **⇧⌘T** opens it again in the same folder, and offers to resume Claude if it was open there. The app remembers the last 10 until you quit.
+- **Saved prompts:** save what you ask often with **Shell > Saved Prompts > Save Prompt…**. Choose one there or in the command palette to send it to the agent in front. If Claude is busy, it goes to that agent's queue.
+- **Send to several agents:** **⇧⌘E** sends one prompt to all the agents that you tick. It never answers an open permission request or question.
+- **Copy Claude's last answer:** **⇧⌘L** copies the whole answer as plain text.
+- **Open a file from the terminal:** **⌘-click** a path such as `Sources/App.swift:42`. Text files open, in Cursor or VS Code at that line if you have one of them. Everything else is only shown in Finder, so a click never runs anything.
+- **Jump to the agent that needs you from any app:** **⌃⌥⌘A**. You can turn it off in Settings.
+- **Dock icon:** shows how many agents wait for you.
+- **Your Mac stays awake** while an agent works. The screen can still turn off, and closing the lid still puts it to sleep. You can turn this off in Settings.
+- **Resume Claude chats automatically:** off until you turn it on in Settings, under Tabs. Claude then opens again in your restored tabs when the app starts. Nothing is sent to it.
 
 ## Update
 

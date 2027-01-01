@@ -5,10 +5,21 @@ import SwiftUI
 @MainActor
 final class SettingsWindow {
     private let browser: BrowserSettings
+    private let textSize: TextSizeSettings
+    private let tabs: TabSettings
+    private let keepAwake: KeepAwake
+    private let shortcut: GlobalShortcut
     private var window: NSWindow?
 
-    init(browser: BrowserSettings) {
+    init(
+        browser: BrowserSettings, textSize: TextSizeSettings, tabs: TabSettings, keepAwake: KeepAwake,
+        shortcut: GlobalShortcut
+    ) {
         self.browser = browser
+        self.textSize = textSize
+        self.tabs = tabs
+        self.keepAwake = keepAwake
+        self.shortcut = shortcut
     }
 
     func show() {
@@ -18,7 +29,10 @@ final class SettingsWindow {
     }
 
     private func makeWindow() -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(browser: browser)))
+        let view = SettingsView(
+            browser: browser, textSize: textSize, tabs: tabs, keepAwake: keepAwake, shortcut: shortcut
+        )
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "Settings"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
@@ -30,9 +44,15 @@ final class SettingsWindow {
 
 struct SettingsView: View {
     @ObservedObject var browser: BrowserSettings
+    let textSize: TextSizeSettings
+    @ObservedObject var tabs: TabSettings
+    let keepAwake: KeepAwake
+    let shortcut: GlobalShortcut
 
     var body: some View {
         Form {
+            TextSizeSection(textSize: textSize)
+            GlobalShortcutSection(shortcut: shortcut)
             Section("Browser") {
                 Toggle(isOn: $browser.isOn) {
                     Text("Show a browser in the app")
@@ -43,6 +63,18 @@ struct SettingsView: View {
                     Text("Claude can open and test pages in it. It can then also see and use every site where you are logged in there. Sessions that are already open learn about it after a restart.")
                 }
                 .disabled(!browser.isOn)
+            }
+            AgentsSection(keepAwake: keepAwake)
+            Section("Tabs") {
+                Toggle(isOn: $tabs.reopens) {
+                    Text("Open my tabs again when the app starts")
+                    Text("With their splits, names and folders. A tab where Claude was open offers to resume the conversation.")
+                }
+                Toggle(isOn: $tabs.resumesClaude) {
+                    Text("Resume Claude chats automatically")
+                    Text("When the app starts, Claude opens again in those tabs by itself. Nothing is sent to it. A tab where you type first is left alone.")
+                }
+                .disabled(!tabs.reopens)
             }
         }
         .formStyle(.grouped)

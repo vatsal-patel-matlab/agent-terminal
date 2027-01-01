@@ -13,13 +13,20 @@ public struct PaneAgent: Equatable, Sendable {
     }
 
     public private(set) var status: AgentStatus
-    private var ownerSession: String?
+    public private(set) var ownerSession: String?
+    /// The account of the owner session.
+    private var claudeFolder: String?
     private var lastEndedSession: String?
     /// Subagents can wait at the same time. The value is what each one waits for.
     private var waiters: [Waiter: AgentStatus] = [:]
     private var failureWasSeen = false
     /// True after a key or paste that is not Return, Esc or a Cmd key.
     public private(set) var hasUnsentText = false
+
+    /// The conversation that is open here. Nil when its id is not a UUID, because then it cannot be opened again.
+    var session: SavedSession? {
+        ownerSession.flatMap(UUID.init(uuidString:)).map { SavedSession(id: $0, claudeFolder: claudeFolder) }
+    }
 
     /// A result you have not looked at yet.
     public var isUnread: Bool {
@@ -50,8 +57,10 @@ public struct PaneAgent: Equatable, Sendable {
             return .ignored(reason: reason)
         case .takeOver:
             ownerSession = event.sessionID
+            claudeFolder = event.claudeFolder
             return applyTable(event, wasAlreadyOwner: false)
         case .useTable:
+            claudeFolder = event.claudeFolder ?? claudeFolder
             return applyTable(event, wasAlreadyOwner: wasOwner)
         }
     }

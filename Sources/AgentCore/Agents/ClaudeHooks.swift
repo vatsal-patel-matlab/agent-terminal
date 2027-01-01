@@ -29,14 +29,20 @@ public enum ClaudeHooks {
 
     /// Without the app, or after any error, it prints nothing. Claude then goes on as usual.
     static func command(canAnswer: Bool, givesContext: Bool = false) -> String {
-        let socket = "\"$\(AgentTerminalHook.socketEnvironmentKey)\""
         let limits = canAnswer
             ? "--fail --connect-timeout 2 --max-time 590 -H \"\(AgentTerminalHook.canAnswerHeader): 1\""
             : "\(givesContext ? "--fail" : "-o /dev/null") --max-time 2"
-        return "[ -S \(socket) ] && /usr/bin/curl -q -s --noproxy '*' \(limits) --unix-socket \(socket)"
-            + " -H \"\(AgentTerminalHook.paneHeader): $\(AgentTerminalHook.paneEnvironmentKey)\" -H \"Expect:\""
-            + " --data-binary @- http://localhost\(AgentTerminalHook.requestPath) 2>/dev/null || true"
+        return "[ -S \(socket) ] && \(curl(limits, path: AgentTerminalHook.requestPath)) 2>/dev/null || true"
     }
+
+    /// Sends its input to the app, for the pane it runs in.
+    static func curl(_ limits: String, path: String) -> String {
+        "/usr/bin/curl -q -s --noproxy '*' \(limits) --unix-socket \(socket)"
+            + " -H \"\(AgentTerminalHook.paneHeader): $\(AgentTerminalHook.paneEnvironmentKey)\" -H \"Expect:\""
+            + " --data-binary @- http://localhost\(path)"
+    }
+
+    private static let socket = "\"$\(AgentTerminalHook.socketEnvironmentKey)\""
 
     public static let entries: [Entry] = [
         Entry(event: "SessionStart", matcher: nil, givesContext: true),
@@ -61,22 +67,31 @@ public enum ClaudeHooks {
         }
         let object = try JSONSerialization.jsonObject(with: data)
         guard let list = object as? [Any] else { throw Error.hooksWrongShape }
-        if list.isEmpty { return .notConnected }
-        return matchesExpected(list) ? .connected : .outdated
+        let status = try statusReport(of: text)
+        let hasOurStatus = status.kind == .added || status.kind == .wrapped
+        if list.isEmpty { return hasOurStatus ? .outdated : .notConnected }
+        return matchesExpected(list) && status.isCurrent ? .connected : .outdated
+    }
+
+    /// What the file has as its status line, and if Connect would leave that as it is.
+    static func statusReport(of text: String) throws -> (kind: ClaudeStatusLine.Kind, isCurrent: Bool) {
+        let report = try run("statusReport(parseObject(input))", input: text)
+        let kind = report.forProperty("kind")?.toString().flatMap(ClaudeStatusLine.Kind.init(rawValue:))
+        return (kind ?? .unknown, report.forProperty("current")?.toBool() ?? false)
     }
 
     public static func applyingConnection(to text: String) throws -> String {
         if try state(of: text) == .connected {
             return text
         }
-        return try stringify("connect(parseObject(input), marker, entries)", input: text, original: text)
+        return try stringify("connectStatus(connect(parseObject(input), marker, entries))", input: text, original: text)
     }
 
     public static func removingConnection(from text: String) throws -> String {
         if try state(of: text) == .notConnected {
             return text
         }
-        return try stringify("strip(parseObject(input), marker)", input: text, original: text)
+        return try stringify("stripStatus(strip(parseObject(input), marker))", input: text, original: text)
     }
 
     private static func matchesExpected(_ list: [Any]) -> Bool {
@@ -145,6 +160,12 @@ public enum ClaudeHooks {
             thrown = exception?.toString()
         }
         context.evaluateScript(script)
+        context.evaluateScript(ClaudeStatusLine.script)
+        let wrap: @convention(block) (String) -> String = ClaudeStatusLine.command(running:)
+        let unwrap: @convention(block) (String) -> String? = ClaudeStatusLine.original(in:)
+        context.setObject(wrap, forKeyedSubscript: "wrap" as NSString)
+        context.setObject(unwrap, forKeyedSubscript: "unwrap" as NSString)
+        context.setObject(ClaudeStatusLine.marker, forKeyedSubscript: "statusMarker" as NSString)
         context.setObject(input, forKeyedSubscript: "input" as NSString)
         context.setObject(AgentTerminalHook.marker, forKeyedSubscript: "marker" as NSString)
         context.setObject(entryObjects, forKeyedSubscript: "entries" as NSString)

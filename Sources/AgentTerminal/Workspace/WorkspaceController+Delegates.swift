@@ -116,6 +116,16 @@ extension WorkspaceController: PaneLayoutViewDelegate {
     func paneLayoutView(_ view: PaneLayoutView, didRequestNewTask paneID: PaneID) {
         presentNewTask()
     }
+
+    func paneLayoutView(_ view: PaneLayoutView, offersResume paneID: PaneID) -> Bool {
+        offersResume(paneID)
+    }
+
+    func paneLayoutView(_ view: PaneLayoutView, didAnswerResume resume: Bool, paneID: PaneID) {
+        focusPane(paneID)
+        if resume { resumeClaude(in: paneID) } else { dismissResume(in: paneID) }
+        focusTerminal()
+    }
 }
 
 extension WorkspaceController: TerminalPaneSessionDelegate {
@@ -132,6 +142,7 @@ extension WorkspaceController: TerminalPaneSessionDelegate {
 
     func terminalSessionDidPaste(_ session: TerminalPaneSession) {
         store.handlePaste(pane: session.paneID)
+        autoResumes.remove(session.paneID)
     }
 
     func terminalSessionTitleDidChange(_ session: TerminalPaneSession, title: String) {

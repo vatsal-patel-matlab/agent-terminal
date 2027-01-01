@@ -8,6 +8,7 @@ protocol TerminalPaneSessionDelegate: AnyObject {
     func terminalSessionWasClicked(_ session: TerminalPaneSession)
     func terminalSessionTitleDidChange(_ session: TerminalPaneSession, title: String)
     func terminalSessionDidPaste(_ session: TerminalPaneSession)
+    func terminalSession(_ session: TerminalPaneSession, didClick paths: [PathInText], isLink: Bool)
 }
 
 @MainActor
@@ -34,6 +35,10 @@ final class TerminalPaneSession: NSObject, @preconcurrency LocalProcessTerminalV
         terminalView.onPaste = { [weak self] in
             guard let self else { return }
             delegate?.terminalSessionDidPaste(self)
+        }
+        terminalView.onOpenFile = { [weak self] paths, isLink in
+            guard let self else { return }
+            delegate?.terminalSession(self, didClick: paths, isLink: isLink)
         }
     }
 
@@ -71,6 +76,12 @@ final class TerminalPaneSession: NSObject, @preconcurrency LocalProcessTerminalV
 
     func hasRunningCommand() -> Bool {
         ProcessInspection.hasRunningCommand(shellPID: terminalView.process.shellPid)
+    }
+
+    /// The shell itself would get what is typed now, and not a program that it started.
+    var isShellInFront: Bool {
+        let process = terminalView.process
+        return process?.running == true && tcgetpgrp(process?.childfd ?? -1) == process?.shellPid
     }
 
     func terminateShell() {

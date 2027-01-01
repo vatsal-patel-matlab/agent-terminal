@@ -35,8 +35,7 @@ extension SourceControlActions {
         open = { file in if let url = url(file) { NSWorkspace.shared.open(url) } }
         reveal = { file in if let url = url(file) { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
         copyPath = { file in
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(file.path, forType: .string)
+            NSPasteboard.general.replace(with: file.path)
         }
     }
 }
