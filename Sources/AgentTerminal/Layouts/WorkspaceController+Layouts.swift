@@ -12,13 +12,21 @@ extension WorkspaceController {
         let rows = model.selectedGroup.paneIDs().map { pane in
             SaveLayoutModel.Row(id: pane, title: model.title(of: pane), folder: folder(of: pane))
         }
-        saveLayoutSheet.present(on: window, rows: rows, takenNames: Set(layouts.all.map(\.name))) { [weak self] name, rows in
-            let saved = Dictionary(uniqueKeysWithValues: rows.map { row in
-                (row.id, SavedPane(folder: row.folder, command: row.command))
-            })
-            let tree = SavedPaneTree(root) { saved[$0] ?? SavedPane(folder: "") }
-            self?.changeLayouts { await $0.save(SavedLayout(name: name, tree: tree)) }
-        }
+        let sheetModel = SaveLayoutModel(rows: rows, takenNames: Set(layouts.all.map(\.name)))
+        let form = SaveLayoutForm(
+            model: sheetModel,
+            onSave: { [weak self] in
+                self?.formSheet.close()
+                let saved = Dictionary(uniqueKeysWithValues: sheetModel.rows.map { row in
+                    (row.id, SavedPane(folder: row.folder, command: row.command))
+                })
+                let tree = SavedPaneTree(root) { saved[$0] ?? SavedPane(folder: "") }
+                let layout = SavedLayout(name: sheetModel.trimmedName, tree: tree)
+                self?.changeSaved(layouts, noun: "layout") { await $0.save(layout) }
+            },
+            onCancel: { [weak self] in self?.formSheet.close() }
+        )
+        formSheet.present(form, on: window)
     }
 
     /// A new tab group. The user wrote its commands when saving it, so they run at once.
@@ -41,20 +49,6 @@ extension WorkspaceController {
     }
 
     func deleteLayout(_ name: String) {
-        Task {
-            guard await askGit("Delete the layout \"\(name)\"?", detail: "Open tabs stay as they are.", button: "Delete") else { return }
-            changeLayouts { await $0.delete(name) }
-        }
-    }
-
-    private func changeLayouts(_ change: @escaping (LayoutLibrary) async -> Bool) {
-        guard let layouts else { return }
-        Task {
-            guard await !change(layouts) else { return }
-            _ = await askGit(
-                "The layouts could not be changed.",
-                detail: "This file could not be read or written, so it was left as it is:\n\n\(layouts.path)", button: nil
-            )
-        }
+        deleteSaved(name, from: layouts, noun: "layout", detail: "Open tabs stay as they are.")
     }
 }

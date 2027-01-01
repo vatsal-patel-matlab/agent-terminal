@@ -45,8 +45,9 @@ final class WorkspaceController: NSObject {
     var resumeOffers: [PaneID: SavedSession] = [:]
     /// Nil in tests, so they never touch the user's files.
     var tabMemory: TabMemory?
-    var layouts: LayoutLibrary?
-    let saveLayoutSheet = SaveLayoutSheet()
+    var layouts: SavedItemLibrary<SavedLayout>?
+    var prompts: SavedItemLibrary<SavedPrompt>?
+    let formSheet = FormSheet()
     let newTaskSheet = NewTaskSheet()
     let mergeSheet = MergeSheet()
     let planSheet = BranchPlanSheet()
