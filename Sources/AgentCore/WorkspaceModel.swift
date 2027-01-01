@@ -16,6 +16,11 @@ public struct WorkspaceModel: Equatable, Sendable {
     public var selectedGroup: PaneTree { groups[selectedGroupIndex] }
     public var focusedPane: PaneID { selectedGroup.focusedPaneID }
 
+    /// The tab bar without some tabs, which stay open.
+    public func shownGroups(hiding hidden: Set<PaneID>) -> [[PaneID]] {
+        groups.map { $0.paneIDs().filter { !hidden.contains($0) } }.filter { !$0.isEmpty }
+    }
+
     public func title(of pane: PaneID) -> String {
         titles[pane] ?? ""
     }
@@ -95,6 +100,20 @@ public struct WorkspaceModel: Equatable, Sendable {
         detach(pane)
         groups.insert(PaneTree(initialPane: pane), at: destination)
         return focus(pane)
+    }
+
+    /// The same, where `shownGap` counts only the tabs that are not hidden.
+    @discardableResult
+    public mutating func moveTab(_ pane: PaneID, toGap shownGap: Int, hiding hidden: Set<PaneID>) -> Bool {
+        let shown = shownGroups(hiding: hidden).flatMap { $0 }
+        guard let shownIndex = shown.firstIndex(of: pane), (0 ... shown.count).contains(shownGap),
+              shownGap != shownIndex, shownGap != shownIndex + 1
+        else { return false }
+        if shownGap < shown.count, let gap = tabs.firstIndex(of: shown[shownGap]) {
+            return moveTab(pane, toGap: gap)
+        }
+        guard let last = shown.last, let lastIndex = tabs.firstIndex(of: last) else { return false }
+        return moveTab(pane, toGap: lastIndex + 1)
     }
 
     private func groupStarts() -> [Int] {

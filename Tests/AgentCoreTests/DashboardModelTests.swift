@@ -118,6 +118,22 @@ private func panes(in section: DashboardModel.Section) -> [PaneID] {
     #expect(byGoal.sections[2].finishedLine == "0 of 2 finished")
 }
 
+@Test(arguments: [DashboardGrouping.project, .goal])
+func aStatusChangeMovesNothingInAGroup(grouping: DashboardGrouping) {
+    let tabOrder = [paneA, paneB, paneC]
+    func rows(_ agents: [DashboardAgent]) -> [[PaneID]] {
+        DashboardModel(agents: agents, tabOrder: tabOrder, grouping: grouping).sections.map { panes(in: $0) }
+    }
+    func inBlog(_ status: AgentStatus, unread: Bool = false) -> DashboardAgent {
+        agent(paneC, status, unread: unread, project: "blog", goal: "Docs")
+    }
+    let before = rows([agent(paneA, .working), agent(paneB, .working), inBlog(.working)])
+    #expect(before == [[paneA, paneB], [paneC]])
+    // The store lists the longest in its status first, so the input order changes too.
+    #expect(rows([inBlog(.waitingPermission), agent(paneB, .done, unread: true), agent(paneA, .working)]) == before)
+    #expect(rows([agent(paneB, .ready), inBlog(.done, unread: true), agent(paneA, .failed)]) == before)
+}
+
 @Test func emptyDashboard() {
     let empty = model([])
     #expect(empty.isEmpty)

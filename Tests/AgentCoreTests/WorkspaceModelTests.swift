@@ -97,6 +97,30 @@ func droppingInTheSamePlaceDoesNothing(gap: Int) {
     #expect(!result8)
 }
 
+@Test func hiddenTabsLeaveTheirGroups() {
+    let model = splitWorkspace() // (a | b), c
+    #expect(model.shownGroups(hiding: []) == [[a, b], [c]])
+    #expect(model.shownGroups(hiding: [a]) == [[b], [c]])
+    #expect(model.shownGroups(hiding: [c]) == [[a, b]])
+    #expect(model.shownGroups(hiding: [a, b, c]).isEmpty)
+}
+
+@Test func draggingCountsOnlyTheShownTabs() {
+    let hidden = PaneID(), last = PaneID()
+    var model = WorkspaceModel(initialPane: a)
+    [hidden, b, last].forEach { model.addTab($0) }
+    for gap in [0, 1, 3, -1] {
+        let moved = model.moveTab(a, toGap: gap, hiding: [hidden, last])
+        #expect(!moved)
+    }
+    let moved = model.moveTab(a, toGap: 2, hiding: [hidden, last])
+    #expect(moved)
+    #expect(model.tabs == [hidden, b, a, last])
+    let movedBack = model.moveTab(a, toGap: 0, hiding: [hidden, last])
+    #expect(movedBack)
+    #expect(model.tabs == [hidden, a, b, last])
+}
+
 @Test func resizingOneSplitLeavesTheOthersAlone() {
     var model = splitWorkspace()
     model.move(c, beside: a, edge: .left) // ((c | a) | b)
