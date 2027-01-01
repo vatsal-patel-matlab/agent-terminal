@@ -99,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates.start()
         guard let inbox else { return }
         let menuTarget = AppMenuTarget(
-            workspace: workspace, claudeConnection: claudeConnection, inbox: inbox, updatePopover: updatePopover
+            workspace: workspace, claudeConnection: claudeConnection, inbox: inbox, updatePopover: updatePopover,
+            palette: CommandPalette(workspace: workspace, defaults: .standard)
         )
         self.menuTarget = menuTarget
         AppMenu.install(menuTarget: menuTarget)

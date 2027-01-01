@@ -6,15 +6,17 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     private let claudeConnection: ClaudeConnection
     private let inbox: InboxPanel
     private let updatePopover: UpdatePopover
+    private let palette: CommandPalette
 
     init(
         workspace: WorkspaceController, claudeConnection: ClaudeConnection, inbox: InboxPanel,
-        updatePopover: UpdatePopover
+        updatePopover: UpdatePopover, palette: CommandPalette
     ) {
         self.workspace = workspace
         self.claudeConnection = claudeConnection
         self.inbox = inbox
         self.updatePopover = updatePopover
+        self.palette = palette
         super.init()
     }
 
@@ -71,6 +73,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc func moveTabRight(_ sender: Any?) { workspace.moveTabRight() }
     @objc func selectTab(_ sender: NSMenuItem) { workspace.selectTab(index: sender.tag - 1) }
     @objc func nextWaitingAgent(_ sender: Any?) { workspace.focusNextWaitingAgent() }
+    @objc func showPalette(_ sender: Any?) { palette.toggle() }
     @objc func makeTextBigger(_ sender: Any?) { workspace.textSize?.makeBigger() }
     @objc func makeTextSmaller(_ sender: Any?) { workspace.textSize?.makeSmaller() }
     @objc func makeTextNormal(_ sender: Any?) { workspace.textSize?.makeNormal() }
@@ -101,7 +104,8 @@ enum AppMenu {
 
         let appItem = NSMenuItem()
         mainMenu.addItem(appItem)
-        let appMenu = NSMenu()
+        // macOS shows its own name here. The palette shows this one.
+        let appMenu = NSMenu(title: appName)
         appItem.submenu = appMenu
         appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(targetItem(menuTarget, title: "Check for Updates…", action: #selector(AppMenuTarget.checkForUpdates(_:)), key: "", modifiers: []))
@@ -173,6 +177,8 @@ enum AppMenu {
         let item = NSMenuItem()
         let menu = NSMenu(title: "View")
         item.submenu = menu
+        menu.addItem(targetItem(menuTarget, title: "Command Palette…", action: #selector(AppMenuTarget.showPalette(_:)), key: "P", modifiers: [.command, .shift]))
+        menu.addItem(NSMenuItem.separator())
         addTextSizeItems(to: menu, menuTarget: menuTarget)
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Agents", action: #selector(AppMenuTarget.showAgents(_:)), key: "0"))

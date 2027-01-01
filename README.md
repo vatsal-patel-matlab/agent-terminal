@@ -45,6 +45,10 @@ The app has a browser of its own. It is off, so you can go on with your normal o
 
 If you update from an older version, choose **Agent Terminal > Update Claude Connection…** once before you let Claude use it, and restart open Claude sessions.
 
+## Command palette
+
+Press **⇧⌘P** and type what you want to do, such as `split` or `inbox`. It finds every menu command and every open tab by name, also when you leave letters out. The arrow keys choose, Return runs and Esc closes. What you used last comes first.
+
 ## Text size
 
 **⌘+** and **⌘-** make the text bigger and smaller in all terminals at once, and **⌥⌘0** makes it normal again. The app remembers the size. You can also set it in **Agent Terminal > Settings…**.
