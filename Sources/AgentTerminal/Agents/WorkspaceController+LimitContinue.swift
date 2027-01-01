@@ -38,12 +38,27 @@ extension WorkspaceController {
         }
     }
 
+    /// Claude can show a menu at the limit, and Return would choose something in it. Esc closes it without a choice.
     private func sendContinue(to pane: PaneID) {
-        guard PromptRule.continueProblem(in: promptSituation(of: pane)) == nil, let session = sessions[pane] else {
-            return Log.queue.error("continue not sent pane=\(pane, privacy: .public) reason=not ready")
+        guard mayContinue(pane), let session = sessions[pane] else { return logNotContinued(pane) }
+        PromptSender.pressEscape(in: session.terminalView)
+        DispatchQueue.main.asyncAfter(deadline: .now() + PromptSender.escapeDelay) { [weak self] in
+            guard let self else { return }
+            // The user may have typed or closed the tab in the meantime.
+            guard mayContinue(pane), let session = sessions[pane] else { return logNotContinued(pane) }
+            PromptSender.send(LimitContinue.prompt, to: session.terminalView)
+            Log.queue.info("continue sent pane=\(pane, privacy: .public)")
         }
-        PromptSender.send(LimitContinue.prompt, to: session.terminalView)
-        Log.queue.info("continue sent pane=\(pane, privacy: .public)")
+    }
+
+    /// Esc can make Claude report that it is ready again.
+    private func mayContinue(_ pane: PaneID) -> Bool {
+        let situation = promptSituation(of: pane)
+        return PromptRule.continueProblem(in: situation) == nil || PromptRule.maySend(LimitContinue.prompt, in: situation)
+    }
+
+    private func logNotContinued(_ pane: PaneID) {
+        Log.queue.error("continue not sent pane=\(pane, privacy: .public) reason=not ready")
     }
 
     private func limitedAgent(_ pane: PaneID) -> LimitedAgent? {
