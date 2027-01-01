@@ -125,6 +125,13 @@ extension WorkspaceController {
         !isStartingClaude(in: path) && agents(in: path).isEmpty
     }
 
+    /// Claude in a new tab, in the folder of the tab in front. The next agents use the same account.
+    func openClaude(_ account: ClaudeAccount) {
+        accounts.choose(account)
+        let folder = directoryForNewPane()
+        startClaude(in: folder, title: account.name, command: account.command, worktree: folder, inFront: true)
+    }
+
     func startClaude(inWorktree path: String, prompt: String? = nil) {
         guard mayStartClaude(in: path) else { return }
         // Claude looks for the folder name in this one place. The branch can have any name.
@@ -136,9 +143,9 @@ extension WorkspaceController {
             pane = reopenTask(task)
         } else if let main = mainFolder(of: path), WorktreeName.isAllowed(name),
                   path == "\(main)/\(GitLimits.worktreeFolder)/\(name)" {
-            pane = startClaude(in: main, title: name, command: worktreeCommand(name), worktree: path)
+            pane = startClaude(in: main, title: name, command: worktreeCommand(name, claude: accounts.chosen), worktree: path)
         } else {
-            pane = startClaude(in: path, title: name, command: Self.claudeCommand, worktree: path)
+            pane = startClaude(in: path, title: name, command: accounts.chosen.command, worktree: path)
         }
         guard let pane, let prompt else { return }
         pendingTasks[pane] = PendingGitTask(text: prompt)

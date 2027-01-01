@@ -4,6 +4,8 @@ import SwiftUI
 /// Write what you want, press Command+Return. Everything else has a good default and stays small.
 struct NewTaskForm: View {
     @ObservedObject var model: NewTaskFormModel
+    @ObservedObject var accounts: ClaudeAccounts
+    let onConnect: () -> Void
     let onStart: (NewTaskDraft) -> Void
     let onCancel: () -> Void
 
@@ -16,6 +18,8 @@ struct NewTaskForm: View {
     @State private var when = NewTaskWhen.now
     @State private var afterTaskIDs: Set<UUID> = []
     @State private var writesGoal = false
+    /// Nil until the user picks another account here.
+    @State private var claudeFolder: String?
     @FocusState private var focus: Field?
 
     private enum Field { case task, goal }
@@ -69,6 +73,7 @@ struct NewTaskForm: View {
     private var choices: some View {
         HStack(spacing: 8) {
             projectMenu
+            if accounts.all.count > 1 { claudeMenu }
             startMenu
             if writesGoal {
                 TextField("Goal, such as Spring launch", text: $model.newGoal)
@@ -92,6 +97,16 @@ struct NewTaskForm: View {
             .pickerStyle(.inline)
             .labelsHidden()
             Button("Choose folder…") { model.onChooseFolder?() }
+        }
+    }
+
+    private var claudeMenu: some View {
+        ChipMenu(label: "Claude account", value: claude.name, symbol: "person.crop.circle") {
+            Picker("Claude account", selection: Binding(get: { claude.id }, set: { claudeFolder = $0 })) {
+                ForEach(accounts.all) { Text(accounts.title(of: $0)).tag($0.id) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
         }
     }
 
@@ -133,6 +148,12 @@ struct NewTaskForm: View {
         VStack(alignment: .leading, spacing: 8) {
             if let problem {
                 Text(problem).foregroundStyle(Color(Theme.statusPermission))
+            } else if !accounts.isConnected(claude) {
+                HStack(spacing: 10) {
+                    Text("\(claude.name) is not connected, so it cannot get a task from here.")
+                        .foregroundStyle(Color(Theme.statusPermission))
+                    Button("Connect…", action: onConnect).buttonStyle(DashboardButtonStyle(kind: .filled, isSmall: true))
+                }
             } else {
                 Text(hint).foregroundStyle(Color(Theme.mutedText))
             }
@@ -181,6 +202,12 @@ struct NewTaskForm: View {
     // MARK: Values
 
     private var project: NewTaskProject? { model.project }
+
+    /// The last choice. A waiting task keeps its own, and one without any runs in plain `claude`.
+    private var claude: ClaudeAccount {
+        if let claudeFolder { return accounts.account(in: claudeFolder) }
+        return model.editing.map { accounts.account(in: $0.claudeFolder) } ?? accounts.chosen
+    }
 
     private var isGit: Bool { project?.isGit == true }
 
@@ -232,11 +259,9 @@ struct NewTaskForm: View {
 
     private var problem: String? {
         guard let project else { return "Choose a project folder." }
-        guard project.isGit else { return nil }
-        guard usesWorktree else {
-            return project.blocked == .noCommitYet ? nil : project.blocked?.reason
-        }
-        return project.blocked?.reason ?? WorktreeName.refusal(
+        guard usesWorktree else { return nil }
+        if project.hasNoCommit { return "This repository has no commit yet." }
+        return WorktreeName.refusal(
             name: name, existingFolders: project.existingFolders, existingBranches: project.existingBranches
         )
     }
@@ -257,7 +282,7 @@ struct NewTaskForm: View {
     }
 
     private var canStart: Bool {
-        problem == nil && (when == .now || !chosenTasks.isEmpty)
+        problem == nil && accounts.isConnected(claude) && (when == .now || !chosenTasks.isEmpty)
     }
 
     // MARK: Changes
@@ -307,7 +332,8 @@ struct NewTaskForm: View {
         onStart(NewTaskDraft(
             task: task, name: name, startFrom: startFrom, hideWorktrees: hideWorktrees && project.showHideWorktrees,
             projectPath: project.id, goal: goal.isEmpty ? nil : goal, when: when,
-            afterTaskIDs: chosenTasks.map(\.id), isGit: project.isGit, usesWorktree: usesWorktree
+            afterTaskIDs: chosenTasks.map(\.id), isGit: project.isGit, usesWorktree: usesWorktree,
+            claude: claude
         ))
     }
 }

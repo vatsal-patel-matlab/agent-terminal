@@ -34,6 +34,8 @@ public struct AgentTask: Equatable, Sendable, Identifiable {
     public var pane: PaneID?
     public var mergedAt: Date?
     public var stoppedReason: String?
+    /// The Claude account it runs in. Nil for plain `claude`.
+    public var claudeFolder: String?
 
     public init(
         id: UUID = UUID(),
@@ -46,7 +48,8 @@ public struct AgentTask: Equatable, Sendable, Identifiable {
         state: TaskState = .waiting,
         pane: PaneID? = nil,
         mergedAt: Date? = nil,
-        stoppedReason: String? = nil
+        stoppedReason: String? = nil,
+        claudeFolder: String? = nil
     ) {
         self.id = id
         self.text = text
@@ -59,6 +62,7 @@ public struct AgentTask: Equatable, Sendable, Identifiable {
         self.pane = pane
         self.mergedAt = mergedAt
         self.stoppedReason = stoppedReason
+        self.claudeFolder = claudeFolder
     }
 
     /// Where the work is: the project folder, or where Claude Code puts the worktree of this name.

@@ -84,7 +84,8 @@ extension WorkspaceController {
                 taken: worktreeFolders(in: project).union(dashboard?.tasks.tasks.map(\.name) ?? [])
             )
             let started = AgentTask(
-                text: text, projectFolder: project, name: name, goal: goal(of: pane) ?? "", start: .now, state: .waiting
+                text: text, projectFolder: project, name: name, goal: goal(of: pane) ?? "", start: .now, state: .waiting,
+                claudeFolder: accounts.chosen.folder
             )
             startFolders[started.id] = snap?.worktreePath
             dashboard?.tasks.add(started)

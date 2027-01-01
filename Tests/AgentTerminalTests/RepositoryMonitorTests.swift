@@ -46,3 +46,29 @@ private final class Tabs: GitPaneSource {
     monitor.paneClosed(pane)
     #expect(monitor.panes(in: one).isEmpty)
 }
+
+@MainActor
+@Test func aSlowOldReadDoesNotWin() async throws {
+    let repo = try await PracticeRepository()
+    let one = try await repo.addWorktree("one")
+    // Git that needs long for the status of the main folder only.
+    let slowGit = FileManager.default.temporaryDirectory.appendingPathComponent("slow-git-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: slowGit) }
+    let git = try #require(GitRunner.shared.gitPath)
+    let script = "#!/bin/sh\ncase \"$PWD $*\" in */one\\ *) ;; *\\ status\\ *) sleep 1.5 ;; esac\nexec \(git) \"$@\"\n"
+    try Data(script.utf8).write(to: slowGit)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: slowGit.path)
+
+    let pane = PaneID(), tabs = Tabs(), store = AgentStore()
+    tabs.folders[pane] = repo.main
+    store.add(pane: pane)
+    let monitor = RepositoryMonitor(runner: GitRunner(gitPath: slowGit.path), store: store, panes: tabs)
+    await monitor.refreshNow(pane)
+    let old = Task { await monitor.refreshNow(pane) }
+    try await Task.sleep(for: .milliseconds(300))
+    tabs.folders[pane] = one
+    await monitor.refreshNow(pane)
+    #expect(monitor.panes(in: one) == [pane])
+    await old.value
+    #expect(monitor.panes(in: one) == [pane])
+}

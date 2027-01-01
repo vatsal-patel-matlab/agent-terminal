@@ -54,7 +54,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hookServer.start()
         self.hookServer = hookServer
 
-        let workspace = WorkspaceController(store: store, socketPath: hookServer.socketPath)
+        let accounts = ClaudeAccounts(
+            search: ClaudeAccountSearch(
+                home: FileManager.default.homeDirectoryForCurrentUser.path, shell: ProcessInspection.loginShellPath()
+            ),
+            defaults: .standard
+        )
+        let workspace = WorkspaceController(store: store, socketPath: hookServer.socketPath, accounts: accounts)
         self.workspace = workspace
         workspace.attach(to: window)
         let monitor = RepositoryMonitor(runner: .shared, store: store, panes: workspace)
@@ -67,9 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alerts?.showHealth(pane: pane, text: text)
         }
 
-        let claudeConnection = ClaudeConnection()
+        let claudeConnection = ClaudeConnection(accounts: accounts)
         self.claudeConnection = claudeConnection
-        workspace.isClaudeConnected = { [weak claudeConnection] in claudeConnection?.isConnected == true }
+        workspace.connectClaude = { [weak claudeConnection] in claudeConnection?.presentConnect() }
         claudeConnection.onConnected = {
             Task { await AlertPermission.askIfUndecided() }
         }

@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor
-final class AppMenuTarget: NSObject, NSMenuItemValidation {
+final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     private let workspace: WorkspaceController
     private let claudeConnection: ClaudeConnection
     private let inbox: InboxPanel
@@ -21,11 +21,42 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
     /// macOS calls this each time a menu opens.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(connectClaude(_:)) {
-            menuItem.title = claudeConnection.needsUpdate ? "Update Claude Connection…" : AppMenu.connectTitle
+            menuItem.title = workspace.accounts.needsUpdate ? "Update Claude Connection…" : AppMenu.connectTitle
+        }
+        if menuItem.action == #selector(openClaude(_:)) {
+            menuItem.title = "Open \(workspace.accounts.chosen.name)"
         }
         return true
     }
 
+    /// The list of accounts.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let accounts = workspace.accounts
+        menu.items = accounts.all.map { account in
+            let item = NSMenuItem(title: accounts.title(of: account), action: #selector(openClaudeAccount(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = account.folder
+            item.state = account == accounts.chosen ? .on : .off
+            return item
+        }
+    }
+
+    /// An account that is new since the last look is in the list the next time.
+    func menuWillOpen(_ menu: NSMenu) {
+        workspace.accounts.refreshIfOld()
+    }
+
+    /// Otherwise macOS builds the list for every shortcut that is pressed.
+    func menuHasKeyEquivalent(
+        _ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
+        action: UnsafeMutablePointer<Selector?>
+    ) -> Bool { false }
+
+    @objc func openClaudeAccount(_ sender: NSMenuItem) {
+        workspace.openClaude(workspace.accounts.account(in: sender.representedObject as? String))
+    }
+
+    @objc func openClaude(_ sender: Any?) { workspace.openClaude(workspace.accounts.chosen) }
     @objc func newTab(_ sender: Any?) { workspace.newTab() }
     @objc func closeTab(_ sender: Any?) { workspace.closeFocusedTab() }
     @objc func splitRight(_ sender: Any?) { workspace.splitRight() }
@@ -88,6 +119,12 @@ enum AppMenu {
         let menu = NSMenu(title: "Shell")
         item.submenu = menu
         menu.addItem(targetItem(menuTarget, title: "New Tab", action: #selector(AppMenuTarget.newTab(_:)), key: "t"))
+        menu.addItem(targetItem(menuTarget, title: "Open Claude", action: #selector(AppMenuTarget.openClaude(_:)), key: "C", modifiers: [.command, .shift]))
+        let accounts = NSMenuItem(title: "Open Claude Account", action: nil, keyEquivalent: "")
+        let accountMenu = NSMenu()
+        accountMenu.delegate = menuTarget
+        accounts.submenu = accountMenu
+        menu.addItem(accounts)
         menu.addItem(targetItem(menuTarget, title: "New Agent Task", action: #selector(AppMenuTarget.newAgentTask(_:)), key: "N", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Close Tab", action: #selector(AppMenuTarget.closeTab(_:)), key: "w"))
         menu.addItem(NSMenuItem.separator())

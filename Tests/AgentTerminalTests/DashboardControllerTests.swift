@@ -12,8 +12,8 @@ private final class Practice {
     let dashboard: DashboardController
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("agent-dashboard-\(UUID().uuidString)")
 
-    init() {
-        workspace = WorkspaceController(store: store, socketPath: nil)
+    init() throws {
+        workspace = WorkspaceController(store: store, socketPath: nil, accounts: try PracticeHome().accounts)
         requests = RequestController(store: store, isOnScreen: { _ in false })
         dashboard = DashboardController(
             workspace: workspace, requests: requests, taskPath: folder.appendingPathComponent(TaskFile.fileName)
@@ -52,7 +52,7 @@ private final class Practice {
 
 @MainActor
 @Test func allowWorksMoreThanOnce() async throws {
-    let practice = Practice()
+    let practice = try Practice()
     let pane = try practice.addAgent()
     try practice.askPermission("npm test", in: pane)
     practice.dashboard.allow()
@@ -67,7 +67,7 @@ private final class Practice {
 
 @MainActor
 @Test func listStaysFreshUnderThePointer() throws {
-    let practice = Practice()
+    let practice = try Practice()
     let first = try practice.addAgent(), second = try practice.addAgent()
     let order = practice.dashboard.model.rows.map(\.id)
     practice.dashboard.model.pointerOverList = true
@@ -90,7 +90,7 @@ private final class Practice {
 
 @MainActor
 @Test func quietIsNoticedWithoutAnEvent() throws {
-    let practice = Practice()
+    let practice = try Practice()
     let pane = try practice.addAgent()
     var notes: [String] = []
     practice.dashboard.onHealthNote = { notes.append($1) }
@@ -116,8 +116,8 @@ private final class Practice {
 }
 
 @MainActor
-@Test func noTabIsOnScreenWhileOpen() {
-    let practice = Practice()
+@Test func noTabIsOnScreenWhileOpen() throws {
+    let practice = try Practice()
     let pane = practice.workspace.model.focusedPane
     practice.workspace.dashboardVisible = false
     #expect(practice.workspace.isInFront(pane))
@@ -127,7 +127,7 @@ private final class Practice {
 
 @MainActor
 @Test func denyStartsWithAnEmptyReason() throws {
-    let practice = Practice()
+    let practice = try Practice()
     let pane = try practice.addAgent()
     practice.dashboard.beginDeny()
     #expect(!practice.dashboard.model.denying)
@@ -139,8 +139,8 @@ private final class Practice {
 }
 
 @MainActor
-@Test func mergingMarksOnlyItsOwnTask() {
-    let practice = Practice()
+@Test func mergingMarksOnlyItsOwnTask() throws {
+    let practice = try Practice()
     let other = AgentTask(text: "Other", projectFolder: "/tmp/shop", name: "other")
     let closed = AgentTask(text: "Closed", projectFolder: "/tmp/shop", name: "closed", state: .stopped)
     practice.dashboard.tasks = TaskList(tasks: [other, closed])
@@ -154,7 +154,7 @@ private final class Practice {
 
 @MainActor
 @Test func theAgentPageBorrowsTheRunningTerminal() throws {
-    let practice = Practice()
+    let practice = try Practice()
     let pane = try practice.addAgent()
     let session = TerminalPaneSession(paneID: pane, startDirectory: "/tmp", socketPath: nil)
     practice.workspace.sessions[pane] = session
@@ -175,7 +175,7 @@ private final class Practice {
 
 @MainActor
 @Test func writingAReasonNeverAllows() throws {
-    let practice = Practice()
+    let practice = try Practice()
     let pane = try practice.addAgent()
     try practice.askPermission("rm -rf build", in: pane)
     practice.dashboard.beginDeny()
