@@ -81,7 +81,8 @@ struct AgentRailView: View {
 
     private var list: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 1) {
+            // Not lazy: a lazy stack can keep an old row on screen, so a finished agent still looks busy.
+            VStack(alignment: .leading, spacing: 1) {
                 ForEach(model.sections) { section in
                     sectionHead(section)
                     ForEach(section.rows) { row in

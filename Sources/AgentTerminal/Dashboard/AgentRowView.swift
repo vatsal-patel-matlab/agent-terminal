@@ -54,6 +54,8 @@ struct AgentRowView: View {
 
     private var border: Color {
         if needsAnswer { return Color(Theme.statusPermission).opacity(row.selected ? 0.55 : 0.3) }
+        // Green like the tick. Blue means working.
+        if row.isFinished { return Color(Theme.statusDone).opacity(row.selected ? 0.55 : 0.3) }
         return .clear
     }
 

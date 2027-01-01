@@ -62,6 +62,8 @@ struct DashboardRow: Equatable, Identifiable {
     var metaLine: String
     var timeText: String
     var selected: Bool
+    /// Its last turn ended by itself and nothing runs now, also after the user looked at it.
+    var isFinished: Bool
 
     /// A finished agent and a task have nothing that moves.
     var showsPulse: Bool {

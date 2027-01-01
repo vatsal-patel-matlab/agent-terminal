@@ -99,8 +99,14 @@ extension DashboardController {
             id: row.id, pane: row.pane?.rawValue, task: row.taskID, worktree: row.worktree,
             mark: mark(row),
             name: row.name, project: row.project, nowLine: row.nowLine, nowTone: tone,
-            pulse: pulse, waitLine: row.waitLine, metaLine: metaLine(row), timeText: timeText(row), selected: selected
+            pulse: pulse, waitLine: row.waitLine, metaLine: metaLine(row), timeText: timeText(row), selected: selected,
+            isFinished: isFinished(row)
         )
+    }
+
+    private func isFinished(_ row: DashboardModel.Row) -> Bool {
+        guard let pane = row.pane else { return false }
+        return row.status == .done || (row.status == .ready && activity.activity(of: pane).finishedLastTurn)
     }
 
     private func mark(_ row: DashboardModel.Row) -> DashboardMark {
