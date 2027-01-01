@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updates: UpdateController?
     private var updatePopover: UpdatePopover?
     private var settingsWindow: SettingsWindow?
+    private var globalShortcut: GlobalShortcut?
     private var pendingChange: StatusChange?
     private var handlingHook = false
     /// Folders that arrived before the window was ready.
@@ -70,7 +71,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let tabSettings = TabSettings(defaults: .standard)
         workspace.tabMemory = TabMemory(url: PrivateFile.inSupportFolder(SavedWorkspace.fileName), settings: tabSettings)
         workspace.layouts = LayoutLibrary(url: PrivateFile.inSupportFolder(LayoutFile.fileName))
-        let settingsWindow = SettingsWindow(browser: browserSettings, textSize: textSize, tabs: tabSettings)
+        let globalShortcut = GlobalShortcut(defaults: .standard) { [weak self] in
+            self?.workspace?.focusNextWaitingAgent()
+            self?.showMainWindow()
+        }
+        globalShortcut.update()
+        self.globalShortcut = globalShortcut
+        let settingsWindow = SettingsWindow(
+            browser: browserSettings, textSize: textSize, tabs: tabSettings, shortcut: globalShortcut
+        )
         self.settingsWindow = settingsWindow
         workspace.showSettings = { settingsWindow.show() }
         self.workspace = workspace
@@ -249,6 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        globalShortcut?.stop()
         requests?.releaseAll()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         alerts?.removeAll()
