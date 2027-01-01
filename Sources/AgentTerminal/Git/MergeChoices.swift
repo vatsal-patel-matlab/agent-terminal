@@ -63,14 +63,13 @@ struct MergeTestsArea: View {
     }
 
     private var output: some View {
-        ScrollView {
+        EndFirstScroll(text: model.testsOutput) {
             Text(model.testsOutput)
                 .font(.system(size: 11, design: .monospaced)).foregroundStyle(Color(Theme.codeText))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
         }
-        .defaultScrollAnchor(.bottom)
         .frame(height: Self.outputHeight)
         .background(Color(Theme.window))
         .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))

@@ -5,6 +5,8 @@ set -euo pipefail
 VERSION="${VERSION:-0.1.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+MIN_MACOS="$(sed -n 's/^MIN_MACOS=//p' scripts/install.sh)"
+[[ -n "$MIN_MACOS" ]] || { echo "MIN_MACOS is missing in scripts/install.sh" >&2; exit 1; }
 
 APP="$ROOT/dist/AgentTerminal.app"
 BINARIES=()
@@ -12,7 +14,7 @@ if [[ "${UNIVERSAL:-0}" == 1 ]]; then
   # One build command for both chips needs full Xcode, so run one per chip, side by side in their own folders.
   BUILDS=()
   for arch in x86_64 arm64; do
-    swift build -c release --triple "$arch-apple-macosx14.0" --scratch-path "$ROOT/.build/release-$arch" &
+    swift build -c release --triple "$arch-apple-macosx$MIN_MACOS.0" --scratch-path "$ROOT/.build/release-$arch" &
     BUILDS+=($!)
     BINARIES+=("$ROOT/.build/release-$arch/$arch-apple-macosx/release/AgentTerminal")
   done
@@ -54,7 +56,7 @@ cat >"$APP/Contents/Info.plist" <<PLIST
 	<key>CFBundleVersion</key>
 	<string>${VERSION##*.}</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
+	<string>$MIN_MACOS.0</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSHighResolutionCapable</key>

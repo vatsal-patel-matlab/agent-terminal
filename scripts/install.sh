@@ -9,6 +9,8 @@ set -euo pipefail
 
 RELEASES="${AGENT_TERMINAL_RELEASES:-https://github.com/vatsal-patel-matlab/agent-terminal/releases}"
 APP_NAME="AgentTerminal.app"
+# The oldest macOS that Claude Code runs on. build-app.sh reads it here; Package.swift must say the same.
+MIN_MACOS=13
 APP_ID="dev.agentterminal.app"
 ZIP="AgentTerminal.zip"
 
@@ -113,7 +115,8 @@ link_command() {
 
 install_app() {
   [[ "$(uname -s)" == Darwin ]] || fail "this app needs a Mac."
-  [[ "$(/usr/bin/sw_vers -productVersion | cut -d. -f1)" -ge 14 ]] || fail "this app needs macOS 14 or later."
+  [[ "$(/usr/bin/sw_vers -productVersion | cut -d. -f1)" -ge "$MIN_MACOS" ]] \
+    || fail "this app needs macOS $MIN_MACOS or later, like Claude Code itself. Update macOS in System Settings, then try again."
   local folder target
   folder="$(target_folder)"
   target="$folder/$APP_NAME"

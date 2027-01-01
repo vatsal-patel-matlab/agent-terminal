@@ -95,15 +95,15 @@ private struct WorktreeList: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .onChange(of: model.chosen) { _, id in if let id { scroll.scrollTo(id) } }
+            .onChange(of: model.chosen) { id in if let id { scroll.scrollTo(id) } }
         }
         .background(Color(Theme.window))
         .focusable()
-        .focusEffectDisabled()
+        .hidesFocusRing()
         .focused($isFocused)
         .onMoveCommand(perform: move)
-        .onKeyPress(keys: [.return, .delete, "o"], phases: .down, action: press)
-        .onChange(of: model.focusRequests) { _, _ in
+        .onListKeys([.return, .delete, .o], isFocused: isFocused, action: press)
+        .onChange(of: model.focusRequests) { _ in
             isFocused = true
             if chosenRow == nil { model.chosen = model.rows.first?.id }
         }
@@ -132,22 +132,22 @@ private struct WorktreeList: View {
         model.chosen = model.rows[next].id
     }
 
-    private func press(_ key: KeyPress) -> KeyPress.Result {
-        guard let row = chosenRow else { return .ignored }
-        switch (key.key, key.modifiers.contains(.command)) {
+    private func press(_ key: ListKey, withCommand: Bool) -> Bool {
+        guard let row = chosenRow else { return false }
+        switch (key, withCommand) {
         case (.return, false):
             model.actions.showChanges(row.id)
         case (.return, true):
-            guard let action = row.step.action else { return .ignored }
+            guard let action = row.step.action else { return false }
             model.actions.next(action, row.id)
         case (.delete, true) where row.canRemove && !row.isMain:
             model.actions.next(.remove, row.id)
-        case ("o", true):
-            guard let tab = row.tab else { return .ignored }
+        case (.o, true):
+            guard let tab = row.tab else { return false }
             model.actions.goToTab(tab)
         default:
-            return .ignored
+            return false
         }
-        return .handled
+        return true
     }
 }
