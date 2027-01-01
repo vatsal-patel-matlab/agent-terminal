@@ -1,6 +1,6 @@
 # Rules for this repo
 
-A native Mac terminal for running several Claude Code agents. Read `PLAN.md` first, then build only the step you were asked for.
+A native Mac terminal for running several Claude Code agents. Read `plans/PLAN.md` first, then build only the step you were asked for. Plans are private and not in the public repo; if `plans/` is missing, ask what to build.
 
 ## How to work
 
@@ -8,7 +8,7 @@ A native Mac terminal for running several Claude Code agents. Read `PLAN.md` fir
 2. Search the repo before writing code. Reuse what exists.
 3. If the plan and the real code or docs disagree, stop and say so. Do not guess.
 4. Build, run the tests, and fix every error and new warning.
-5. Tick the finished boxes in `PLAN.md`.
+5. Tick the finished boxes in `plans/PLAN.md`.
 6. End with: what changed, how to run it, what to test by hand, and anything not working or not tested.
 7. Do not commit or push unless asked.
 

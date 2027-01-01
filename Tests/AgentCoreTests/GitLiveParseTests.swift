@@ -42,7 +42,7 @@ private func runGit(_ arguments: [String], in directory: URL) throws {
 
 private func gitData(_ arguments: [String], in directory: URL) throws -> Data {
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/local/bin/git")
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
     process.arguments = arguments
     process.currentDirectoryURL = directory
     process.standardInput = FileHandle.nullDevice
