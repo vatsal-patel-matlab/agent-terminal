@@ -26,8 +26,11 @@ extension WorkspaceController {
 
     func handleDashboardHook(pane: PaneID, event: HookEvent) {
         dashboard?.handle(pane: pane, event: event)
-        // The context of the session before is not shown any more.
-        if case .sessionStart = event.kind { paneLayout.chrome(of: pane)?.refreshGit() }
+        switch event.kind {
+        // The context of the session before is not shown any more. Why an agent stopped is known only now.
+        case .sessionStart, .stopFailure: paneLayout.chrome(of: pane)?.refreshGit()
+        default: break
+        }
         tryStartWaitingTasks()
     }
 

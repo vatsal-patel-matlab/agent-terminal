@@ -121,6 +121,14 @@ extension WorkspaceController: PaneLayoutViewDelegate {
         offersResume(paneID)
     }
 
+    func paneLayoutView(_ view: PaneLayoutView, limitStateOf paneID: PaneID) -> LimitContinue.State? {
+        limitState(of: paneID)
+    }
+
+    func paneLayoutView(_ view: PaneLayoutView, didAnswerContinue continues: Bool, paneID: PaneID) {
+        setContinue(continues, in: [paneID])
+    }
+
     func paneLayoutView(_ view: PaneLayoutView, didAnswerResume resume: Bool, paneID: PaneID) {
         focusPane(paneID)
         if resume { resumeClaude(in: paneID) } else { dismissResume(in: paneID) }

@@ -18,11 +18,15 @@ public struct LimitUsage: Equatable, Sendable {
     public let resetsAt: Date
     public var isNearlyFull: Bool { percent >= Self.warnPercent }
 
-    /// Only the time today, otherwise also the day.
     public func resetText(now: Date, calendar: Calendar = .current) -> String {
+        "resets \(timeText(now: now, calendar: calendar))"
+    }
+
+    /// Only the time today, otherwise also the day.
+    func timeText(now: Date, calendar: Calendar = .current) -> String {
         let style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).hour().minute()
         let isToday = calendar.isDate(resetsAt, inSameDayAs: now)
-        return "resets \(resetsAt.formatted(isToday ? style : style.weekday(.abbreviated)))"
+        return resetsAt.formatted(isToday ? style : style.weekday(.abbreviated))
     }
 }
 

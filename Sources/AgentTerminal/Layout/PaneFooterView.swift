@@ -1,10 +1,12 @@
 import AppKit
 
-/// Stacks the resume bar and the Git bar above the queue views. It only lays out children.
+/// Stacks the resume or continue bar and the Git bar above the queue views. It only lays out children.
 @MainActor
 final class PaneFooterView: NSView {
     let gitBar = GitBarView()
     let resumeBar = ResumeBarView()
+    /// Never together with the resume bar: here Claude still runs.
+    let continueBar = ContinueBarView()
     private weak var queueBar: NSView?
     private weak var queueList: NSView?
     private weak var composer: NSView?
@@ -13,8 +15,10 @@ final class PaneFooterView: NSView {
         super.init(frame: frameRect)
         addSubview(gitBar)
         addSubview(resumeBar)
+        addSubview(continueBar)
         gitBar.isHidden = true
         resumeBar.isHidden = true
+        continueBar.isHidden = true
     }
 
     @available(*, unavailable)
@@ -31,11 +35,15 @@ final class PaneFooterView: NSView {
     var preferredHeight: CGFloat {
         var height: CGFloat = 0
         if !gitBar.isHidden { height += GitBarView.height }
-        if !resumeBar.isHidden { height += ResumeBarView.height }
+        height += noticeHeight
         if let queueBar, !queueBar.isHidden { height += queueBar.frame.height }
         if let queueList, !queueList.isHidden { height += queueList.frame.height }
         if let composer, !composer.isHidden { height += composer.frame.height }
         return height
+    }
+
+    private var noticeHeight: CGFloat {
+        resumeBar.isHidden && continueBar.isHidden ? 0 : PaneNoticeBar.height
     }
 
     override func layout() {
@@ -58,8 +66,8 @@ final class PaneFooterView: NSView {
         }
         let gitHeight = gitBar.isHidden ? 0 : GitBarView.height
         gitBar.frame = NSRect(x: 0, y: y, width: bounds.width, height: gitHeight)
-        resumeBar.frame = NSRect(
-            x: 0, y: y + gitHeight, width: bounds.width, height: resumeBar.isHidden ? 0 : ResumeBarView.height
-        )
+        for bar in [resumeBar, continueBar] {
+            bar.frame = NSRect(x: 0, y: y + gitHeight, width: bounds.width, height: noticeHeight)
+        }
     }
 }
