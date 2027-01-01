@@ -25,7 +25,7 @@ extension WorkspaceController: TabStripViewDelegate {
     func tabStripView(_ view: TabStripView, didDrop paneID: PaneID, at location: TabDragLocation) {
         paneLayout.showDropHighlight(nil)
         if case .gap(let gap) = location {
-            model.moveTab(paneID, toGap: gap)
+            model.moveTab(paneID, toGap: gap, hiding: panesInAgentList)
         } else if let target = dropTarget(for: paneID, at: location) {
             model.move(paneID, beside: target.paneID, edge: target.edge)
         }

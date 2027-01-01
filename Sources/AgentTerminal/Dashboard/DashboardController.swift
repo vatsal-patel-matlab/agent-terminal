@@ -134,7 +134,8 @@ final class DashboardController {
         workspace.dropFailedStarts()
         model.allowLocked = allowLock.isLocked(at: Date())
         let built = DashboardModel(
-            agents: agents(), tasks: waitingTasks(), worktrees: worktreesWithoutAgent(), grouping: grouping
+            agents: agents(), tasks: waitingTasks(), worktrees: worktreesWithoutAgent(),
+            tabOrder: workspace.model.tabs, grouping: grouping
         )
         model.grouping = grouping
         model.empty = built.isEmpty

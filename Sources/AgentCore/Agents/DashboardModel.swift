@@ -121,24 +121,27 @@ public struct DashboardModel: Equatable, Sendable {
     public var isEmpty: Bool { sections.isEmpty }
     public var emptyMessage: String { Self.emptyMessage }
 
+    /// Agents come longest in their status first. Project and Goal use `tabOrder` instead,
+    /// so a row stays in its place when its status changes.
     public init(
         agents: [DashboardAgent], tasks: [DashboardTask] = [], worktrees: [DashboardWorktree] = [],
-        grouping: DashboardGrouping = .status
+        tabOrder: [PaneID] = [], grouping: DashboardGrouping = .status
     ) {
         self.grouping = grouping
         let visible = agents.filter { $0.status != .noAgent || $0.isStarting }
+        let inTabOrder = Self.sorted(visible, by: tabOrder)
         switch grouping {
         case .status:
             sections = Self.statusSections(visible, tasks: tasks)
         case .project:
             sections = Self.grouped(
-                visible, tasks: tasks,
+                inTabOrder, tasks: tasks,
                 key: { $0.project.isEmpty ? Self.noProjectTitle : $0.project },
                 taskKey: { $0.project.isEmpty ? Self.noProjectTitle : $0.project }
             )
         case .goal:
             sections = Self.grouped(
-                visible, tasks: tasks,
+                inTabOrder, tasks: tasks,
                 key: { Self.goalTitle($0.goal) },
                 taskKey: { Self.goalTitle($0.goal) }
             )
@@ -224,7 +227,7 @@ public struct DashboardModel: Equatable, Sendable {
         key: (DashboardAgent) -> String, taskKey: (DashboardTask) -> String
     ) -> [Section] {
         var names: [String] = []
-        for agent in ordered(agents) {
+        for agent in agents {
             let name = key(agent)
             if !names.contains(name) { names.append(name) }
         }
@@ -235,12 +238,17 @@ public struct DashboardModel: Equatable, Sendable {
         return names.compactMap { name in
             let groupAgents = agents.filter { key($0) == name }
             let groupTasks = tasks.filter { taskKey($0) == name }
-            let rows = ordered(groupAgents).map(agentRow) + groupTasks.map(taskRow)
+            let rows = groupAgents.map(agentRow) + groupTasks.map(taskRow)
             guard !rows.isEmpty else { return nil }
             let finished = groupAgents.filter { isFinished(status: $0.status, turnsCompleted: $0.turnsCompleted) }.count
             let line = "\(finished) of \(groupAgents.count + groupTasks.count) finished"
             return Section(id: name, title: name, countText: line, finishedLine: line, rows: rows)
         }
+    }
+
+    private static func sorted(_ agents: [DashboardAgent], by tabOrder: [PaneID]) -> [DashboardAgent] {
+        let places = Dictionary(zip(tabOrder, tabOrder.indices), uniquingKeysWith: { first, _ in first })
+        return agents.sorted { (places[$0.pane] ?? .max) < (places[$1.pane] ?? .max) }
     }
 
     /// Same order as AgentOverview: needs you, unread, working, the rest. Input is longest first.
