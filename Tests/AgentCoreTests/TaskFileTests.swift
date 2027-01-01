@@ -182,3 +182,12 @@ private func uniqueFolder() throws -> URL {
     let list = TaskList(tasks: [first, second])
     #expect(list.isWaitedFor(first.id) && !list.isWaitedFor(second.id))
 }
+
+@Test func theClaudeAccountIsKept() throws {
+    let folder = try uniqueFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = TaskFile(path: folder.appendingPathComponent(TaskFile.fileName), now: Date(timeIntervalSince1970: 0))
+    let own = AgentTask(text: "One", projectFolder: "/p", name: "one", claudeFolder: "/Users/me/.claude-b")
+    try file.save([own, AgentTask(text: "Two", projectFolder: "/p", name: "two")])
+    #expect(file.load().list.tasks.map(\.claudeFolder) == ["/Users/me/.claude-b", nil])
+}

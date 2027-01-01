@@ -21,6 +21,7 @@ public enum ClaudeSettingsError: Error, Equatable {
     case backupFailed
     case otherKeysChanged
     case writeFailed
+    case unreadable
 }
 
 public struct ClaudeSettingsFile {

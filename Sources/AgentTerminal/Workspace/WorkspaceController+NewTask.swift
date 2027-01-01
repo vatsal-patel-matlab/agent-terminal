@@ -12,6 +12,8 @@ extension WorkspaceController {
     /// With `editing`, the sheet changes that waiting task instead of adding one.
     func presentNewTask(editing: AgentTask? = nil) {
         guard let window else { return }
+        // A new account shows up in the open sheet.
+        accounts.refreshIfOld()
         Task { await presentNewTask(on: window, editing: editing) }
     }
 
@@ -23,9 +25,10 @@ extension WorkspaceController {
         let wait = waitOptions(in: selected, for: editing?.id)
         let lastGoal = UserDefaults.standard.string(forKey: lastGoalKey(selected))
         newTaskSheet.present(
-            on: window, projects: projects, selectedProjectID: selected,
+            on: window, projects: projects, selectedProjectID: selected, accounts: accounts,
             goals: dashboard?.tasks.goals ?? [], lastGoal: lastGoal, waitTasks: wait,
             editing: editing, needsWorktree: editing.map { dashboard?.tasks.isWaitedFor($0.id) == true } ?? false,
+            onConnect: { [weak self] in self?.connectClaude() },
             onChooseFolder: { [weak self] in self?.chooseTaskFolder(editing: editing?.id) },
             onProjectChange: { [weak self] id in self?.refreshNewTaskProject(id, editing: editing?.id) },
             onStart: { [weak self] draft in self?.startNewTask(draft, editing: editing?.id) },
@@ -52,12 +55,6 @@ extension WorkspaceController {
         let runner = GitRunner.shared
         let status = await runner.status(in: folder)
         let isGit = status.kind != .unknown
-        var blocked: NewTaskBlock?
-        if isGit, !isClaudeConnected() {
-            blocked = .claudeNotConnected
-        } else if status.kind == .noCommits {
-            blocked = .noCommitYet
-        }
         var branches: Set<String> = []
         var hides = false
         if isGit {
@@ -69,7 +66,7 @@ extension WorkspaceController {
             id: folder, name: (folder as NSString).lastPathComponent, isGit: isGit,
             branchName: status.branch ?? "no branch",
             uncommittedCount: status.changedCount + status.newCount,
-            showHideWorktrees: hides, blocked: blocked,
+            showHideWorktrees: hides, hasNoCommit: status.kind == .noCommits,
             existingFolders: worktreeFolders(in: folder), existingBranches: branches,
             hasTestCommand: StartRule.passesTestsBlockedReason(testCommand: testCommand(for: folder)) == nil,
             hasAgent: !agents(in: folder).isEmpty
@@ -130,8 +127,10 @@ extension WorkspaceController {
         let task = AgentTask(
             id: editing ?? UUID(), text: draft.task.trimmingCharacters(in: .whitespacesAndNewlines),
             projectFolder: project, usesWorktree: draft.usesWorktree, name: draft.name, goal: draft.goal ?? "",
-            start: draft.start(), state: .waiting
+            start: draft.start(), state: .waiting, claudeFolder: draft.claude.folder
         )
+        // Changing an old task says nothing about the next one.
+        if editing == nil { accounts.choose(draft.claude) }
         if editing == nil { dashboard?.tasks.add(task) } else { dashboard?.tasks.update(task) }
         dashboard?.waitReasons[task.id] = nil
         noteRecentProject(project)

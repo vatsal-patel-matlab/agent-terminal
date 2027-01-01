@@ -24,6 +24,17 @@ The installer also adds `agent-terminal`:
 | `agent-terminal whats-new` | Lists what is new in each version |
 | `agent-terminal version` | Shows the installed version |
 
+## Several Claude accounts
+
+Do you start Claude with more than one command, such as `claude`, `claude-b` and `claude-work`? The app finds them by itself, in the aliases, functions and scripts of your shell and in the `~/.claude-…` folders. A new one shows up without any setting:
+
+```bash
+alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'
+```
+
+- **Connect:** choose **Agent Terminal > Connect Claude Code…** and tick the accounts. Each has its own settings file and its own backup.
+- **Choose:** **Shell > Open Claude Account**, or the account menu in **New Agent Task**. The app remembers your last choice, and **⇧⌘C** opens it in a new tab.
+
 ## Update
 
 When there is a new version, the button at the top right says **Update**. Click it to see what is new, then choose **Restart and Update** or **Update When I Quit**. The app never restarts by itself. When the app is closed, `agent-terminal update` does the same.

@@ -41,7 +41,9 @@ final class WorkspaceController: NSObject {
     let planSheet = BranchPlanSheet()
     let mergeController = MergeController(runner: .shared)
     let testRunner = TestRunner()
-    var isClaudeConnected: () -> Bool = { false }
+    let accounts: ClaudeAccounts
+    /// Shows what Connect changes, and asks.
+    var connectClaude: () -> Void = {}
     /// The Agents page is in front of the tabs. It shows the terminal of the chosen agent.
     var dashboardVisible = false
     var dashboardReturnPane: PaneID?
@@ -69,8 +71,9 @@ final class WorkspaceController: NSObject {
         FileManager.default.homeDirectoryForCurrentUser.path
     }
 
-    init(store: AgentStore, socketPath: String?) {
+    init(store: AgentStore, socketPath: String?, accounts: ClaudeAccounts) {
         self.store = store
+        self.accounts = accounts
         self.socketPath = socketPath
         super.init()
         tabStrip.delegate = self

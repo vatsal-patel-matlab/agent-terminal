@@ -7,6 +7,7 @@ import Testing
 @MainActor
 final class PracticePage: GitPaneSource {
     let repo: PracticeRepository
+    let home: PracticeHome
     let store = AgentStore()
     let workspace: WorkspaceController
     let requests: RequestController
@@ -16,7 +17,8 @@ final class PracticePage: GitPaneSource {
 
     init() async throws {
         repo = try await PracticeRepository()
-        workspace = WorkspaceController(store: store, socketPath: nil)
+        home = try PracticeHome()
+        workspace = WorkspaceController(store: store, socketPath: nil, accounts: home.accounts)
         requests = RequestController(store: store, isOnScreen: { _ in false })
         dashboard = DashboardController(
             workspace: workspace, requests: requests, taskPath: taskFolder.appendingPathComponent(TaskFile.fileName)

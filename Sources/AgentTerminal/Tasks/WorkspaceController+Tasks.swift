@@ -3,8 +3,6 @@ import Foundation
 
 /// Starts tasks, and looks when a waiting one may start.
 extension WorkspaceController {
-    static let claudeCommand = "claude"
-
     func startWaitingTask(_ id: UUID, user: Bool = false) {
         guard var list = dashboard?.tasks else { return }
         let started = user ? list.beginUserStart(id) : list.beginStarting(id)
@@ -19,9 +17,10 @@ extension WorkspaceController {
     func reopenTask(_ task: AgentTask) -> PaneID? {
         // Several agents may share the project folder, but a worktree has one.
         guard !task.usesWorktree || mayStartClaude(in: task.worktreePath) else { return nil }
+        let claude = accounts.account(in: task.claudeFolder)
         let pane = startClaude(
             in: task.projectFolder, title: task.name,
-            command: task.usesWorktree ? worktreeCommand(task.name) : Self.claudeCommand, worktree: task.worktreePath
+            command: task.usesWorktree ? worktreeCommand(task.name, claude: claude) : claude.command, worktree: task.worktreePath
         )
         dashboard?.tasks.markReopened(task.id, pane: pane)
         dashboard?.saveTasks()
@@ -140,11 +139,12 @@ extension WorkspaceController {
     func startPlace(of task: AgentTask) -> (folder: String, command: String) {
         let asked = startFolders.removeValue(forKey: task.id)
         let fromRemote = pendingRemoteStart.remove(task.id) != nil
-        if task.projectFolder.isEmpty { return (homeDirectory, Self.claudeCommand) }
-        guard task.usesWorktree else { return (task.projectFolder, Self.claudeCommand) }
-        if let folder = asked ?? testedFolder(for: task) { return (folder, worktreeCommand(task.name, base: "head")) }
-        guard isGitFolder(task.projectFolder) else { return (task.projectFolder, Self.claudeCommand) }
-        return (task.projectFolder, worktreeCommand(task.name, base: fromRemote ? "fresh" : "head"))
+        let claude = accounts.account(in: task.claudeFolder)
+        if task.projectFolder.isEmpty { return (homeDirectory, claude.command) }
+        guard task.usesWorktree else { return (task.projectFolder, claude.command) }
+        if let folder = asked ?? testedFolder(for: task) { return (folder, worktreeCommand(task.name, base: "head", claude: claude)) }
+        guard isGitFolder(task.projectFolder) else { return (task.projectFolder, claude.command) }
+        return (task.projectFolder, worktreeCommand(task.name, base: fromRemote ? "fresh" : "head", claude: claude))
     }
 
     /// A task that waited for tests goes on from the work that passed them.
@@ -155,8 +155,9 @@ extension WorkspaceController {
 
     func launch(_ task: AgentTask, byUser: Bool) async {
         let (folder, command) = startPlace(of: task)
+        let isInFolder = command == accounts.account(in: task.claudeFolder).command
         let pane = startClaude(
-            in: folder, title: task.name, command: command, worktree: command == Self.claudeCommand ? folder : task.worktreePath,
+            in: folder, title: task.name, command: command, worktree: isInFolder ? folder : task.worktreePath,
             byUser: byUser, inFront: byUser
         )
         pendingTasks[pane] = PendingGitTask(text: task.text)
@@ -171,12 +172,12 @@ extension WorkspaceController {
             || gitMonitor?.snapshots.values.contains { $0.mainPath == path || $0.worktreePath == path } == true
     }
 
-    func worktreeCommand(_ name: String) -> String {
-        "\(Self.claudeCommand) --worktree \(name)"
+    func worktreeCommand(_ name: String, claude: ClaudeAccount) -> String {
+        "\(claude.command) --worktree \(name)"
     }
 
-    func worktreeCommand(_ name: String, base: String) -> String {
-        "\(worktreeCommand(name)) --settings '{\"worktree\":{\"baseRef\":\"\(base)\"}}'"
+    func worktreeCommand(_ name: String, base: String, claude: ClaudeAccount) -> String {
+        "\(worktreeCommand(name, claude: claude)) --settings '{\"worktree\":{\"baseRef\":\"\(base)\"}}'"
     }
 
     func runDependencyTests(_ id: UUID, commit: String) {

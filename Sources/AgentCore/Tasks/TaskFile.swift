@@ -181,6 +181,7 @@ public struct TaskFile {
         ]
         if !task.goal.isEmpty { object["goal"] = task.goal }
         if let reason = task.stoppedReason { object["stoppedReason"] = reason }
+        if let folder = task.claudeFolder { object["claudeFolder"] = folder }
         if let mergedAt = task.mergedAt { object["mergedAt"] = mergedAt.timeIntervalSince1970 }
         return object
     }
@@ -213,7 +214,8 @@ public struct TaskFile {
             id: id, text: text, projectFolder: project,
             // Files from before this choice: every task had a worktree then.
             usesWorktree: object["usesWorktree"] as? Bool ?? true, name: name, goal: goal,
-            start: start, state: state, pane: nil, mergedAt: mergedAt, stoppedReason: reason
+            start: start, state: state, pane: nil, mergedAt: mergedAt, stoppedReason: reason,
+            claudeFolder: (object["claudeFolder"] as? String).flatMap { $0.hasPrefix("/") ? $0 : nil }
         )
     }
 

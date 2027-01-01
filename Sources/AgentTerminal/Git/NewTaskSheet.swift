@@ -13,18 +13,6 @@ enum NewTaskWhen: Equatable {
     case afterTests
 }
 
-enum NewTaskBlock: Equatable {
-    case noCommitYet
-    case claudeNotConnected
-
-    var reason: String {
-        switch self {
-        case .noCommitYet: return "This repository has no commit yet."
-        case .claudeNotConnected: return "Claude Code is not connected."
-        }
-    }
-}
-
 struct NewTaskDraft {
     var task: String
     var name: String
@@ -36,6 +24,7 @@ struct NewTaskDraft {
     var afterTaskIDs: [UUID] = []
     var isGit: Bool = true
     var usesWorktree = false
+    var claude: ClaudeAccount
 
     func start() -> StartCondition {
         switch when {
@@ -53,7 +42,7 @@ struct NewTaskProject: Equatable, Identifiable {
     var branchName: String
     var uncommittedCount: Int
     var showHideWorktrees: Bool
-    var blocked: NewTaskBlock?
+    var hasNoCommit: Bool
     var existingFolders: Set<String>
     var existingBranches: Set<String>
     var hasTestCommand: Bool
@@ -77,11 +66,13 @@ final class NewTaskSheet: NSObject {
         on window: NSWindow,
         projects: [NewTaskProject],
         selectedProjectID: String,
+        accounts: ClaudeAccounts,
         goals: [String],
         lastGoal: String?,
         waitTasks: [NewTaskWaitOption],
         editing: AgentTask? = nil,
         needsWorktree: Bool = false,
+        onConnect: @escaping () -> Void,
         onChooseFolder: (() -> Void)?,
         onProjectChange: ((String) -> Void)?,
         onStart: @escaping (NewTaskDraft) -> Void,
@@ -108,7 +99,7 @@ final class NewTaskSheet: NSObject {
         model.onChooseFolder = onChooseFolder
         model.onProjectChange = onProjectChange
         let root = NewTaskForm(
-            model: model,
+            model: model, accounts: accounts, onConnect: onConnect,
             onStart: { [weak self] draft in
                 self?.close()
                 onStart(draft)
