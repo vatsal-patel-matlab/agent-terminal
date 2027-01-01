@@ -8,6 +8,7 @@ protocol TerminalPaneSessionDelegate: AnyObject {
     func terminalSessionWasClicked(_ session: TerminalPaneSession)
     func terminalSessionTitleDidChange(_ session: TerminalPaneSession, title: String)
     func terminalSessionDidPaste(_ session: TerminalPaneSession)
+    func terminalSession(_ session: TerminalPaneSession, didClick paths: [PathInText], isLink: Bool)
 }
 
 @MainActor
@@ -34,6 +35,10 @@ final class TerminalPaneSession: NSObject, @preconcurrency LocalProcessTerminalV
         terminalView.onPaste = { [weak self] in
             guard let self else { return }
             delegate?.terminalSessionDidPaste(self)
+        }
+        terminalView.onOpenFile = { [weak self] paths, isLink in
+            guard let self else { return }
+            delegate?.terminalSession(self, didClick: paths, isLink: isLink)
         }
     }
 
