@@ -29,7 +29,7 @@ extension WorkspaceController: GitPaneSource {
             Task { await self.review.checkForChanges() }
         }
         sessions.keys.forEach(monitor.paneOpened)
-        monitor.paneFocused(shellPane)
+        monitor.paneFocused(model.focusedPane)
     }
 
     func gitHook(pane: PaneID, event: HookEvent) {
@@ -74,7 +74,7 @@ extension WorkspaceController: GitPaneSource {
     /// The other page of an open panel is shown, the same one is closed.
     func toggleGitPanel(page: GitPanelPage = .review) {
         if dashboardVisible {
-            dashboard?.toggleChanges()
+            dashboard?.toggle(page: page == .browser ? .browser : .changes)
             return
         }
         if gitPanelVisible, gitPanel.page == page { hideGitPanel() } else { showGitPanel(page: page) }
@@ -95,7 +95,7 @@ extension WorkspaceController: GitPaneSource {
     /// Nothing here ever closes the Agents page.
     func showGitPanel(page: GitPanelPage) {
         if dashboardVisible {
-            dashboard?.show(page: .changes)
+            dashboard?.show(page: page == .browser ? .browser : .changes)
             return
         }
         gitPanelVisible = true
@@ -107,6 +107,7 @@ extension WorkspaceController: GitPaneSource {
         switch page {
         case .worktrees: gitPanel.worktrees.focus()
         case .review: review.panel.focusFiles()
+        case .browser: browser?.focus()
         }
     }
 
@@ -128,7 +129,7 @@ extension WorkspaceController: GitPaneSource {
         gitPanelFillsWindow = false
         layoutGitPanel()
         if !dashboardVisible {
-            focusPaneContent()
+            focusedSession()?.focus()
         }
     }
 
@@ -148,19 +149,19 @@ extension WorkspaceController: GitPaneSource {
     }
 
     func reviewWorktree(_ path: String) {
-        if let worktree = gitMonitor?.snapshot(for: shellPane)?.worktreePath {
-            reviewSource = (shellPane, worktree)
+        if let worktree = gitMonitor?.snapshot(for: model.focusedPane)?.worktreePath {
+            reviewSource = (model.focusedPane, worktree)
         }
         review.show(path)
         showGitPanel(page: .review)
     }
 
     private func followFocusedPane(_ monitor: RepositoryMonitor) {
-        guard let worktree = monitor.snapshot(for: shellPane)?.worktreePath,
-              reviewSource?.pane != shellPane || reviewSource?.worktree != worktree,
+        guard let worktree = monitor.snapshot(for: model.focusedPane)?.worktreePath,
+              reviewSource?.pane != model.focusedPane || reviewSource?.worktree != worktree,
               !review.panel.isCommenting
         else { return }
-        reviewSource = (shellPane, worktree)
+        reviewSource = (model.focusedPane, worktree)
         review.show(worktree)
     }
 
@@ -174,6 +175,7 @@ extension WorkspaceController: GitPaneSource {
         gitPanelFillConstraint?.isActive = gitPanelFillsWindow
         gitPanel.setFillsWindow(gitPanelFillsWindow)
         if !gitPanel.isHidden { gitPanel.takeReview() }
+        placeBrowser()
     }
 
     private func resizeGitPanel(to width: CGFloat) {

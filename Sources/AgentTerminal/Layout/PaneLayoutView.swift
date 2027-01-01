@@ -12,7 +12,7 @@ protocol PaneLayoutViewDelegate: AnyObject {
     func paneLayoutView(_ view: PaneLayoutView, didRequestClose paneID: PaneID)
     func paneLayoutView(_ view: PaneLayoutView, titleOf paneID: PaneID) -> String
     func paneLayoutView(_ view: PaneLayoutView, statusOf paneID: PaneID) -> AgentStatus
-    func paneLayoutView(_ view: PaneLayoutView, contentOf paneID: PaneID) -> NSView?
+    func paneLayoutView(_ view: PaneLayoutView, sessionFor paneID: PaneID) -> TerminalPaneSession?
     func paneLayoutView(_ view: PaneLayoutView, didResizeSplitBefore paneID: PaneID, ratio: Double)
     func paneLayoutView(_ view: PaneLayoutView, queueOf paneID: PaneID) -> PromptQueue
     func paneLayoutView(_ view: PaneLayoutView, didToggleQueue paneID: PaneID)
@@ -158,23 +158,23 @@ final class PaneLayoutView: NSView {
     }
 
     /// Also takes the terminal back from the Agents page.
-    private func attachContent(to chrome: PaneChromeView) {
-        guard let content = delegate?.paneLayoutView(self, contentOf: chrome.paneID),
-              content.superview !== chrome.contentView
+    private func attachTerminal(to chrome: PaneChromeView) {
+        guard let term = delegate?.paneLayoutView(self, sessionFor: chrome.paneID)?.terminalView,
+              term.superview !== chrome.contentView
         else { return }
-        content.translatesAutoresizingMaskIntoConstraints = false
-        chrome.contentView.addSubview(content)
+        term.translatesAutoresizingMaskIntoConstraints = false
+        chrome.contentView.addSubview(term)
         NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: chrome.contentView.leadingAnchor),
-            content.trailingAnchor.constraint(equalTo: chrome.contentView.trailingAnchor),
-            content.topAnchor.constraint(equalTo: chrome.contentView.topAnchor),
-            content.bottomAnchor.constraint(equalTo: chrome.contentView.bottomAnchor),
+            term.leadingAnchor.constraint(equalTo: chrome.contentView.leadingAnchor),
+            term.trailingAnchor.constraint(equalTo: chrome.contentView.trailingAnchor),
+            term.topAnchor.constraint(equalTo: chrome.contentView.topAnchor),
+            term.bottomAnchor.constraint(equalTo: chrome.contentView.bottomAnchor),
         ])
     }
 
     private func updatePanes(_ tree: PaneTree) {
         for chrome in paneViews(in: hostView) {
-            attachContent(to: chrome)
+            attachTerminal(to: chrome)
             chrome.update(
                 title: delegate?.paneLayoutView(self, titleOf: chrome.paneID) ?? "",
                 focused: chrome.paneID == tree.focusedPaneID,

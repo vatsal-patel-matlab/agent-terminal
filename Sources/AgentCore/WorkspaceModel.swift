@@ -59,15 +59,6 @@ public struct WorkspaceModel: Equatable, Sendable {
         _ = groups[selectedGroupIndex].split(paneID: focusedPane, axis: axis, newPane: newPane)
     }
 
-    /// Opens to the right of `target`. The keyboard stays where it was.
-    public mutating func addBeside(_ target: PaneID, newPane: PaneID) -> Bool {
-        guard let index = groupIndex(of: target) else { return false }
-        titles[newPane] = unusedTitle()
-        let focused = groups[index].focusedPaneID
-        _ = groups[index].split(paneID: target, axis: .vertical, newPane: newPane)
-        return groups[index].setFocus(focused)
-    }
-
     /// Closes only this pane. Closing the last one leaves `replacement` in its place.
     public mutating func close(_ pane: PaneID, replacement: @autoclosure () -> PaneID = PaneID()) {
         guard let index = groupIndex(of: pane) else { return }

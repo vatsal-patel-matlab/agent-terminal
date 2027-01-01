@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var store: AgentStore?
     private var updates: UpdateController?
     private var updatePopover: UpdatePopover?
+    private var settingsWindow: SettingsWindow?
     private var pendingChange: StatusChange?
     private var handlingHook = false
     /// Folders that arrived before the window was ready.
@@ -60,7 +61,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ),
             defaults: .standard
         )
-        let workspace = WorkspaceController(store: store, socketPath: hookServer.socketPath, accounts: accounts)
+        let browserSettings = BrowserSettings(defaults: .standard)
+        let workspace = WorkspaceController(
+            store: store, socketPath: hookServer.socketPath, accounts: accounts, browserSettings: browserSettings
+        )
+        let settingsWindow = SettingsWindow(browser: browserSettings)
+        self.settingsWindow = settingsWindow
+        workspace.showSettings = { settingsWindow.show() }
         self.workspace = workspace
         workspace.attach(to: window)
         let monitor = RepositoryMonitor(runner: .shared, store: store, panes: workspace)

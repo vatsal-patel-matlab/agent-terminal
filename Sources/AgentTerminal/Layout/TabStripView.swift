@@ -78,9 +78,16 @@ final class TabStripView: NSView {
         delegate?.tabStripViewDidRequestSplitDown(self)
     }
 
-    private lazy var browserButton = StripIconButton(symbol: "globe", label: "New Browser (⇧⌘B)") { [weak self] in
+    private lazy var browserButton = StripIconButton(symbol: "globe", label: "Browser (⇧⌘B)") { [weak self] in
         guard let self else { return }
         delegate?.tabStripViewDidRequestBrowser(self)
+    }
+
+    var showsBrowser = false {
+        didSet {
+            browserButton.isHidden = !showsBrowser
+            needsLayout = true
+        }
     }
 
     override init(frame frameRect: NSRect) {
@@ -247,7 +254,7 @@ final class TabStripView: NSView {
         agentsButton.frame = NSRect(x: leading, y: y, width: agentsWidth, height: size)
         agentsSeparator.frame = NSRect(x: agentsButton.frame.maxX + 6, y: y + 6, width: 1, height: 16)
         let tabsLeading = agentsSeparator.frame.maxX + 6
-        let available = max(0, browserButton.frame.minX - tabsLeading - newTabSpace)
+        let available = max(0, (showsBrowser ? browserButton : splitRightButton).frame.minX - tabsLeading - newTabSpace)
         let count = CGFloat(max(tabButtons.count, 1))
         tabWidth = min(Metrics.maxTabWidth, max(Metrics.minTabWidth, (available / count).rounded(.down)))
         let contentWidth = tabWidth * CGFloat(tabButtons.count)

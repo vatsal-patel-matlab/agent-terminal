@@ -21,6 +21,7 @@ final class DashboardController {
     private var followedPane: PaneID?
     let reviewBox = ViewBox()
     let terminalBox = ViewBox()
+    let browserBox = ViewBox()
     /// The agent whose terminal is on this page now.
     private(set) var shownTerminal: PaneID?
     var tasks = TaskList()
@@ -52,7 +53,7 @@ final class DashboardController {
         self.taskPath = taskPath
         self.requests = requests
         host.isHidden = true
-        host.show(model: model, actions: makeActions(), reviewBox: reviewBox, terminalBox: terminalBox)
+        host.show(model: model, actions: makeActions(), reviewBox: reviewBox, terminalBox: terminalBox, browserBox: browserBox)
         let previous = requests.onChange
         requests.onChange = { [weak self] in
             previous?()
@@ -133,6 +134,7 @@ final class DashboardController {
         guard workspace.dashboardVisible || !host.isHidden else { return }
         workspace.dropFailedStarts()
         model.allowLocked = allowLock.isLocked(at: Date())
+        model.showsBrowser = workspace.browserSettings.isOn
         let built = DashboardModel(
             agents: agents(), tasks: waitingTasks(), worktrees: worktreesWithoutAgent(),
             tabOrder: workspace.model.tabs, grouping: grouping
@@ -176,6 +178,7 @@ final class DashboardController {
             workspace.refreshGit()
         }
         showTerminal()
+        workspace.placeBrowser()
     }
 
     /// The running terminal itself moves here. Its tab takes it back when that is shown.

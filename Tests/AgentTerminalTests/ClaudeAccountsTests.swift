@@ -26,6 +26,8 @@ final class PracticeHome {
         try? FileManager.default.removeItem(atPath: path)
     }
 
+    @MainActor var browserSettings: BrowserSettings { BrowserSettings(defaults: defaults) }
+
     /// The same user after the app was opened again.
     func reopened() -> ClaudeAccounts { ClaudeAccounts(search: Self.search(path, "/bin/zsh"), defaults: defaults) }
 

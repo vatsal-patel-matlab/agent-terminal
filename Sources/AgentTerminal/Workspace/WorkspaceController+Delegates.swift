@@ -59,7 +59,7 @@ extension WorkspaceController: TabStripViewDelegate {
     }
 
     func tabStripViewDidRequestBrowser(_ view: TabStripView) {
-        newBrowser()
+        toggleBrowser()
     }
 
     func tabStripViewDidRequestAgents(_ view: TabStripView) {
@@ -97,8 +97,8 @@ extension WorkspaceController: PaneLayoutViewDelegate {
         store.status(of: paneID)
     }
 
-    func paneLayoutView(_ view: PaneLayoutView, contentOf paneID: PaneID) -> NSView? {
-        sessions[paneID]?.terminalView ?? browsers[paneID]?.view
+    func paneLayoutView(_ view: PaneLayoutView, sessionFor paneID: PaneID) -> TerminalPaneSession? {
+        sessions[paneID]
     }
 
     func paneLayoutView(_ view: PaneLayoutView, didResizeSplitBefore paneID: PaneID, ratio: Double) {

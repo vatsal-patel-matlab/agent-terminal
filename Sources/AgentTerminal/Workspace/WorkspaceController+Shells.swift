@@ -24,6 +24,7 @@ extension WorkspaceController {
         startCommands[pane]?.stop()
         startCommands[pane] = nil
         pendingTasks[pane] = nil
+        browserTurn.end(for: pane)
         lastMessages[pane] = nil
         session.terminateShell()
         Log.app.info("pane closed pane=\(pane, privacy: .public)")
@@ -71,7 +72,11 @@ extension WorkspaceController {
     }
 
     func directoryForNewPane() -> String {
-        sessions[shellPane]?.currentWorkingDirectory() ?? homeDirectory
+        focusedSession()?.currentWorkingDirectory() ?? homeDirectory
+    }
+
+    func focusedSession() -> TerminalPaneSession? {
+        sessions[model.focusedPane]
     }
 
     /// The terminal that has the keyboard, in its tab or on the Agents page.

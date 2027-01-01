@@ -2,9 +2,9 @@ import AgentCore
 import AppKit
 import WebKit
 
-/// One web page with its toolbar. Claude can use only the browser it opened, which starts without the user's logins.
+/// The web page with its toolbar. It keeps logins, so Claude may use it only when the user allowed that in Settings.
 @MainActor
-final class BrowserPane: NSObject {
+final class BrowserPage: NSObject {
     /// Used until the pane is on screen. A page without a size cannot be read or clicked.
     private static let firstSize = NSRect(x: 0, y: 0, width: 1280, height: 800)
     private static let maxConsoleLines = 200
@@ -12,12 +12,10 @@ final class BrowserPane: NSObject {
     private static let interruptedByPolicy = 102
     private static let maxConsoleLineLength = 1000
 
-    let paneID: PaneID
-    /// The terminal beside which it opened. New tabs and Git follow its folder.
-    let origin: PaneID
-    let isForClaude: Bool
-    let webView: BrowserWebView
-    let view: BrowserPaneView
+    let webView: WKWebView
+    let view: BrowserPageView
+    /// While a command of Claude runs, questions of the page have nobody to answer them.
+    var isUsedByClaude = false
     private(set) var console: [String] = []
     /// Why the last page did not load.
     private(set) var loadProblem: String?
@@ -26,30 +24,24 @@ final class BrowserPane: NSObject {
     private var openedURL: URL?
     /// Of the page that is shown, such as 404.
     private(set) var httpStatus: Int?
-    var onFocus: () -> Void = {}
-    var onTitle: (String) -> Void = { _ in }
     private var observations: [NSKeyValueObservation] = []
 
-    init(paneID: PaneID, origin: PaneID, isForClaude: Bool) {
-        self.paneID = paneID
-        self.origin = origin
-        self.isForClaude = isForClaude
+    /// Tests pass a store that keeps nothing.
+    init(store: WKWebsiteDataStore? = nil) {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = isForClaude ? .nonPersistent() : .default()
+        if let store { configuration.websiteDataStore = store }
         if #available(macOS 14, *) {
-            // Claude also tests pages in a tab that is not in front.
-            configuration.preferences.inactiveSchedulingPolicy = isForClaude ? .none : .suspend
+            // Claude also tests pages that are not in front.
+            configuration.preferences.inactiveSchedulingPolicy = .none
         }
-        webView = BrowserWebView(frame: Self.firstSize, configuration: configuration)
-        view = BrowserPaneView(webView: webView, isForClaude: isForClaude)
+        webView = WKWebView(frame: Self.firstSize, configuration: configuration)
+        view = BrowserPageView(webView: webView)
         super.init()
-        if isForClaude { recordConsole() }
+        recordConsole()
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         if #available(macOS 13.3, *) { webView.isInspectable = true }
-        webView.onFocus = { [weak self] in self?.onFocus() }
-        view.onFocus = { [weak self] in self?.onFocus() }
         view.onReload = { [weak self] in self?.reload() }
         view.onAddress = { [weak self] in self?.openTyped($0) }
         observations = [
@@ -109,8 +101,6 @@ final class BrowserPane: NSObject {
 
     private func pageChanged() {
         view.update(address: failedURL ?? webView.url, problem: loadProblem)
-        let title = webView.title ?? ""
-        onTitle(title.isEmpty ? webView.url?.host ?? "" : title)
     }
 
     private func loadFailed(_ error: Error) {
@@ -122,18 +112,18 @@ final class BrowserPane: NSObject {
         loadProblem = error.localizedDescription
         failedURL = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? openedURL
         pageChanged()
-        Log.browser.error("pane=\(self.paneID, privacy: .public) page failed code=\(error.code, privacy: .public)")
+        Log.browser.error("page failed code=\(error.code, privacy: .public)")
     }
 }
 
-extension BrowserPane: WKScriptMessageHandler {
+extension BrowserPage: WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let line = message.body as? String else { return }
         note(line)
     }
 }
 
-extension BrowserPane: WKNavigationDelegate {
+extension BrowserPage: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         // Other kinds would open another app, or a file of the user.
@@ -147,7 +137,7 @@ extension BrowserPane: WKNavigationDelegate {
     ) async -> WKNavigationResponsePolicy {
         if response.isForMainFrame { httpStatus = (response.response as? HTTPURLResponse)?.statusCode }
         if response.canShowMIMEType { return .allow }
-        loadProblem = "This file cannot be shown here. Use \(BrowserPaneView.openOutsideLabel)."
+        loadProblem = "This file cannot be shown here. Use \(BrowserPageView.openOutsideLabel)."
         pageChanged()
         return .cancel
     }
@@ -156,6 +146,7 @@ extension BrowserPane: WKNavigationDelegate {
         loadProblem = nil
         failedURL = nil
         httpStatus = nil
+        console = []
         pageChanged()
     }
 
@@ -178,11 +169,11 @@ extension BrowserPane: WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loadProblem = "The page crashed. Reload it."
         pageChanged()
-        Log.browser.error("pane=\(self.paneID, privacy: .public) page process ended")
+        Log.browser.error("page process ended")
     }
 }
 
-extension BrowserPane: WKUIDelegate {
+extension BrowserPage: WKUIDelegate {
     /// A link that wants a new window opens here.
     func webView(
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
@@ -223,11 +214,11 @@ extension BrowserPane: WKUIDelegate {
         return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
     }
 
-    /// In Claude's browser a question would stop the page until the user comes, so it is cancelled and noted.
+    /// When Claude caused it, the question would stop the page until the user comes, so it is cancelled and noted.
     private func ask(
         _ message: String, kind: String, frame: WKFrameInfo, canCancel: Bool, field: NSTextField? = nil
     ) async -> Bool {
-        guard !isForClaude, let window = view.window else {
+        guard !isUsedByClaude, let window = view.window else {
             let result = canCancel ? "cancelled. To accept, replace window.\(kind) with eval first" : "closed"
             note("\(kind) was \(result): \(message)")
             return false

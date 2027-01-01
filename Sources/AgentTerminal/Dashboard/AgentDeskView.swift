@@ -7,6 +7,7 @@ struct AgentDeskView: View {
     let actions: DashboardActions
     let reviewBox: ViewBox
     let terminalBox: ViewBox
+    let browserBox: ViewBox
 
     var body: some View {
         if let detail = model.detail {
@@ -22,9 +23,11 @@ struct AgentDeskView: View {
 
     @ViewBuilder
     private func page(_ detail: DashboardDetail) -> some View {
-        if model.shownPage == .changes {
+        if model.shownPage != .conversation {
             if detail.request != nil { WaitingBar { actions.showPage(.conversation) } }
-            ViewBoxView(box: reviewBox)
+            ViewBoxView(box: model.shownPage == .browser ? browserBox : reviewBox)
+                // Another box is another view, not a change of this one.
+                .id(model.shownPage)
         } else if let task = detail.task {
             WaitingTaskView(task: task)
         } else {

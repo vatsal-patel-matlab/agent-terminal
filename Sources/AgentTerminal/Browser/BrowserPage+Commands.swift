@@ -2,16 +2,18 @@ import AgentCore
 import AppKit
 import WebKit
 
-/// What Claude can do in its browser.
-extension BrowserPane {
+/// What Claude can do in the browser.
+extension BrowserPage {
     /// Shorter than the command line waits for an answer.
     private static let longestLoad: TimeInterval = 30
     private static let pollInterval: Duration = .milliseconds(100)
     /// A click can start to open a page a moment later.
     private static let settleTime: Duration = .milliseconds(200)
 
-    /// `help` and `close` need no page, so the workspace answers them.
+    /// `help` needs no page, so the workspace answers it.
     func run(_ command: BrowserCommand) async -> Result<String, BrowserCommand.Problem> {
+        isUsedByClaude = true
+        defer { isUsedByClaude = false }
         do {
             return .success(try await text(for: command))
         } catch let problem as BrowserCommand.Problem {
@@ -51,7 +53,7 @@ extension BrowserPane {
             return try await screenshot()
         case .console:
             return console.isEmpty ? "(nothing)" : console.joined(separator: "\n")
-        case .help, .close:
+        case .help:
             return ""
         }
     }

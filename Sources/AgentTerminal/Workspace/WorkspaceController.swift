@@ -6,8 +6,10 @@ import AppKit
 final class WorkspaceController: NSObject {
     var model = WorkspaceModel()
     var sessions: [PaneID: TerminalPaneSession] = [:]
-    /// Panes that show web pages. A pane is either here or in `sessions`.
-    var browsers: [PaneID: BrowserPane] = [:]
+    var browser: BrowserPage?
+    var browserTurn = BrowserTurn()
+    let browserSettings: BrowserSettings
+    var showSettings: () -> Void = {}
     private var keyboardPane: PaneID?
     /// Called with the panes the user can see now.
     var onLookedAt: (([PaneID]) -> Void)?
@@ -73,7 +75,8 @@ final class WorkspaceController: NSObject {
         FileManager.default.homeDirectoryForCurrentUser.path
     }
 
-    init(store: AgentStore, socketPath: String?, accounts: ClaudeAccounts) {
+    init(store: AgentStore, socketPath: String?, accounts: ClaudeAccounts, browserSettings: BrowserSettings) {
+        self.browserSettings = browserSettings
         self.store = store
         self.accounts = accounts
         self.socketPath = socketPath
@@ -120,6 +123,7 @@ final class WorkspaceController: NSObject {
         gitPanelWidthConstraint?.isActive = true
         gitPanelFillConstraint = gitPanel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Theme.paneGap)
         connectGitPanel()
+        connectBrowser()
     }
 
     /// Opens the first tab, or one tab for each folder that the app was started with.
@@ -159,7 +163,7 @@ final class WorkspaceController: NSObject {
         if dashboardVisible { keyboardPane = nil }
         if !dashboardVisible, rebuilt || keyboardPane != model.focusedPane {
             keyboardPane = model.focusedPane
-            focusPaneContent()
+            focusedSession()?.focus()
         }
     }
 
@@ -216,9 +220,8 @@ final class WorkspaceController: NSObject {
 
     func removePane(_ pane: PaneID) {
         endSession(pane)
-        closeBrowser(pane)
         model.close(pane)
-        if !hasContent(model.focusedPane) {
+        if sessions[model.focusedPane] == nil {
             startSession(model.focusedPane, directory: homeDirectory)
         }
         refreshAfterUserFocus()
@@ -239,7 +242,7 @@ final class WorkspaceController: NSObject {
     func toggleDashboard() {
         if dashboardVisible {
             dashboardVisible = false
-            if let pane = dashboardReturnPane, hasContent(pane) {
+            if let pane = dashboardReturnPane, sessions[pane] != nil {
                 model.focus(pane)
             }
             dashboardReturnPane = nil
@@ -265,7 +268,7 @@ final class WorkspaceController: NSObject {
 
     /// For clicks from outside the window. The pane may be closed by now.
     func openPane(_ pane: PaneID) {
-        guard hasContent(pane) else {
+        guard sessions[pane] != nil else {
             Log.app.debug("open pane ignored pane=\(pane, privacy: .public) reason=not open")
             return
         }

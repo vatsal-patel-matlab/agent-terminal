@@ -61,7 +61,8 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc func closeTab(_ sender: Any?) { workspace.closeFocusedTab() }
     @objc func splitRight(_ sender: Any?) { workspace.splitRight() }
     @objc func splitDown(_ sender: Any?) { workspace.splitDown() }
-    @objc func newBrowser(_ sender: Any?) { workspace.newBrowser() }
+    @objc func toggleBrowser(_ sender: Any?) { workspace.toggleBrowser() }
+    @objc func showSettings(_ sender: Any?) { workspace.showSettings() }
     @objc func focusLeft(_ sender: Any?) { workspace.moveFocus(direction: .left) }
     @objc func focusRight(_ sender: Any?) { workspace.moveFocus(direction: .right) }
     @objc func focusUp(_ sender: Any?) { workspace.moveFocus(direction: .up) }
@@ -101,6 +102,7 @@ enum AppMenu {
         appItem.submenu = appMenu
         appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(targetItem(menuTarget, title: "Check for Updates…", action: #selector(AppMenuTarget.checkForUpdates(_:)), key: "", modifiers: []))
+        appMenu.addItem(targetItem(menuTarget, title: "Settings…", action: #selector(AppMenuTarget.showSettings(_:)), key: ","))
         appMenu.addItem(targetItem(menuTarget, title: connectTitle, action: #selector(AppMenuTarget.connectClaude(_:)), key: "", modifiers: []))
         appMenu.addItem(targetItem(menuTarget, title: "Disconnect Claude Code…", action: #selector(AppMenuTarget.disconnectClaude(_:)), key: "", modifiers: []))
         appMenu.addItem(targetItem(menuTarget, title: "Notifications…", action: #selector(AppMenuTarget.showNotificationSettings(_:)), key: "", modifiers: []))
@@ -131,7 +133,6 @@ enum AppMenu {
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Split Right", action: #selector(AppMenuTarget.splitRight(_:)), key: "d"))
         menu.addItem(targetItem(menuTarget, title: "Split Down", action: #selector(AppMenuTarget.splitDown(_:)), key: "D", modifiers: [.command, .shift]))
-        menu.addItem(targetItem(menuTarget, title: "New Browser", action: #selector(AppMenuTarget.newBrowser(_:)), key: "B", modifiers: [.command, .shift]))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(arrowItem(menuTarget, title: "Focus Pane Left", action: #selector(AppMenuTarget.focusLeft(_:)), arrow: .left))
         menu.addItem(arrowItem(menuTarget, title: "Focus Pane Right", action: #selector(AppMenuTarget.focusRight(_:)), arrow: .right))
@@ -179,6 +180,7 @@ enum AppMenu {
         menu.addItem(targetItem(menuTarget, title: "Add to Prompt Queue", action: #selector(AppMenuTarget.addToQueue(_:)), key: "\r", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Changes", action: #selector(AppMenuTarget.toggleGitPanel(_:)), key: "R", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Worktrees", action: #selector(AppMenuTarget.toggleWorktrees(_:)), key: "r", modifiers: [.command, .option]))
+        menu.addItem(targetItem(menuTarget, title: "Browser", action: #selector(AppMenuTarget.toggleBrowser(_:)), key: "B", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Widen Changes and Worktrees", action: #selector(AppMenuTarget.fillGitPanel(_:)), key: "\r", modifiers: [.command, .option]))
         menu.addItem(targetItem(menuTarget, title: "Show Git Bar", action: #selector(AppMenuTarget.toggleGitBar(_:)), key: ""))
         menu.addItem(NSMenuItem.separator())

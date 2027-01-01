@@ -1,44 +1,25 @@
 import AppKit
 import WebKit
 
-final class BrowserWebView: WKWebView {
-    var onFocus: () -> Void = {}
-
-    override func mouseDown(with event: NSEvent) {
-        onFocus()
-        super.mouseDown(with: event)
-    }
-}
-
-private final class AddressField: NSTextField {
-    var onFocus: () -> Void = {}
-
-    override func becomeFirstResponder() -> Bool {
-        let accepted = super.becomeFirstResponder()
-        // Only then does the window know that the keyboard is here.
-        if accepted { DispatchQueue.main.async { [weak self] in self?.onFocus() } }
-        return accepted
-    }
-}
-
 /// The toolbar above the page, and the keys that work while the browser has the keyboard.
 @MainActor
-final class BrowserPaneView: NSView {
+final class BrowserPageView: NSView {
     static let openOutsideLabel = "Open in Your Normal Browser"
     private static let barHeight: CGFloat = 32
     private static let buttonSize: CGFloat = 24
 
-    private let webView: BrowserWebView
-    private let address = AddressField(string: "")
+    private let webView: WKWebView
+    private let address = NSTextField(string: "")
     private let problemLabel = NSTextField(wrappingLabelWithString: "")
-    private let claudeLabel = NSTextField(labelWithString: "Claude's browser")
+    private let claudeLabel = NSTextField(labelWithString: "Claude can use this")
     var onReload: () -> Void = {}
     var onAddress: (String) -> Void = { _ in }
-    var onFocus: () -> Void = {} {
-        didSet { address.onFocus = onFocus }
+    var onClose: () -> Void = {}
+    var showsClaude = false {
+        didSet { claudeLabel.isHidden = !showsClaude }
     }
 
-    init(webView: BrowserWebView, isForClaude: Bool) {
+    init(webView: WKWebView) {
         self.webView = webView
         super.init(frame: webView.frame)
         address.placeholderString = "Search or type an address, such as localhost:3000"
@@ -51,8 +32,8 @@ final class BrowserPaneView: NSView {
         address.action = #selector(addressEntered)
         claudeLabel.font = .systemFont(ofSize: 11, weight: .medium)
         claudeLabel.textColor = Theme.mutedText
-        claudeLabel.toolTip = "Claude opened it and can use it. It does not have your logins."
-        claudeLabel.isHidden = !isForClaude
+        claudeLabel.toolTip = "Change this in Settings (⌘,)"
+        claudeLabel.isHidden = true
         problemLabel.textColor = Theme.text
         problemLabel.alignment = .center
         problemLabel.isHidden = true
@@ -77,6 +58,7 @@ final class BrowserPaneView: NSView {
         address.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let bar = NSStackView(views: buttons + [address, claudeLabel, outside])
         bar.spacing = 4
+        bar.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
         for view in [bar, webView, problemLabel] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
@@ -136,6 +118,8 @@ final class BrowserPaneView: NSView {
         }
         switch event.charactersIgnoringModifiers {
         case "l": focusAddress()
+        // Otherwise this would close the terminal tab.
+        case "w": onClose()
         case "r": onReload()
         case "[": webView.goBack()
         case "]": webView.goForward()

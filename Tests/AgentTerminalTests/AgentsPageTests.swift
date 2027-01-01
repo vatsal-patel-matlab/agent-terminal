@@ -18,7 +18,7 @@ final class PracticePage: GitPaneSource {
     init() async throws {
         repo = try await PracticeRepository()
         home = try PracticeHome()
-        workspace = WorkspaceController(store: store, socketPath: nil, accounts: home.accounts)
+        workspace = WorkspaceController(store: store, socketPath: nil, accounts: home.accounts, browserSettings: home.browserSettings)
         requests = RequestController(store: store, isOnScreen: { _ in false })
         dashboard = DashboardController(
             workspace: workspace, requests: requests, taskPath: taskFolder.appendingPathComponent(TaskFile.fileName)

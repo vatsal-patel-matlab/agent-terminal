@@ -77,17 +77,21 @@ extension DashboardController {
         model.page = page
         userMoved = true
         reload()
-        guard model.shownPage == .changes else { return }
+        guard model.shownPage != .conversation else { return }
         // The page is in the window one step later.
         DispatchQueue.main.async { [weak self] in
-            guard let self, model.shownPage == .changes else { return }
-            workspace.review.panel.diff.focus()
+            guard let self else { return }
+            switch model.shownPage {
+            case .changes: workspace.review.panel.diff.focus()
+            case .browser: workspace.browser?.focus()
+            case .conversation: break
+            }
         }
     }
 
-    func toggleChanges() {
-        guard model.detail?.worktree != nil else { return }
-        if model.shownPage == .changes { leaveChanges() } else { show(page: .changes) }
+    func toggle(page: DeskPage) {
+        guard let detail = model.detail, page == .browser || detail.worktree != nil else { return }
+        if model.shownPage == page { leaveChanges() } else { show(page: page) }
     }
 
     /// The terminal gets the keyboard. Without one, the list does.

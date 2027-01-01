@@ -22,7 +22,7 @@ The installer also adds `agent-terminal`:
 | `agent-terminal FOLDER` | Opens a new tab in that folder, such as `agent-terminal .` |
 | `agent-terminal update` | Installs the newest version (quit the app first) |
 | `agent-terminal whats-new` | Lists what is new in each version |
-| `agent-terminal browser` | Uses the browser beside this terminal, and lists its commands |
+| `agent-terminal browser` | Uses the browser of the app, if Claude may use it in Settings |
 | `agent-terminal version` | Shows the installed version |
 
 ## Several Claude accounts
@@ -38,11 +38,12 @@ alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'
 
 ## Browser
 
-Press **⇧⌘B** or the globe button to open web pages beside your terminal. Type an address such as `localhost:3000`, or words to search for.
+The app has a browser of its own. It is off, so you can go on with your normal one. To use it, open **Agent Terminal > Settings…** (**⌘,**):
 
-Claude can use a browser too, to test the pages it builds: open, read, click, fill in, take screenshots and see console errors. Ask for it, such as "test this in the browser". Its browser opens beside its terminal, starts without your logins, and Claude cannot use yours.
+- **Show a browser in the app:** open it with the globe button at the top right, **⇧⌘B**, or the **Browser** tab beside Changes, also on the Agents page. There is one browser for the whole app.
+- **Let Claude use it:** ask Claude to "test this in the browser". It can open, read, click, fill in, take screenshots and see console errors, one agent at a time. It can then also use the sites where you are logged in there, so this is a separate switch.
 
-After you update from an older version, choose **Agent Terminal > Update Claude Connection…** once and restart open Claude sessions, so Claude knows about the browser. To see the commands, run `agent-terminal browser` in a terminal of the app.
+If you update from an older version, choose **Agent Terminal > Update Claude Connection…** once before you let Claude use it, and restart open Claude sessions.
 
 ## Update
 

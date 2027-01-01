@@ -24,7 +24,7 @@ private func isRefused(_ result: Result<BrowserCommand, BrowserCommand.Problem>)
     #expect(parse("console") == .success(.console))
     #expect(parse("back") == .success(.back))
     #expect(parse("reload") == .success(.reload))
-    #expect(parse("close") == .success(.close))
+    #expect(isRefused(parse("close")), "The browser belongs to the user")
     #expect(BrowserCommand.parse(Data()) == .success(.help))
 }
 
@@ -72,4 +72,21 @@ private func isRefused(_ result: Result<BrowserCommand, BrowserCommand.Problem>)
     let text = BrowserCommand.introduction(program: "/Apps With Space/agent-terminal")
     #expect(text.contains(#"/Apps\ With\ Space/agent-terminal browser"#))
     #expect(text.count < 10_000)
+}
+
+@Test func oneAgentAtATimeUsesTheBrowser() {
+    let first = PaneID(), second = PaneID(), start = Date(timeIntervalSince1970: 0)
+    var turn = BrowserTurn()
+    let took = [
+        turn.take(by: first, at: start), turn.take(by: second, at: start + 1),
+        turn.take(by: first, at: start + 20), turn.take(by: second, at: start + 31),
+        turn.take(by: second, at: start + 20 + BrowserTurn.idleLimit),
+    ]
+    #expect(took == [true, false, true, false, true])
+    turn.end(for: first)
+    let firstWaits = turn.take(by: first, at: start + 51)
+    #expect(!firstWaits)
+    turn.end(for: second)
+    let firstGoesOn = turn.take(by: first, at: start + 51)
+    #expect(firstGoesOn)
 }

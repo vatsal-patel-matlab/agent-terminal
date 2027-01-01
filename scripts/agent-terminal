@@ -19,7 +19,7 @@ agent-terminal [FOLDER]    Open the app. With a folder, open a new tab there.
 agent-terminal update      Install the newest version. Quit the app first.
 agent-terminal whats-new   Show what is new in each version.
 agent-terminal version     Show the installed version.
-agent-terminal browser     Use the browser beside this terminal. Run it alone to see its commands.
+agent-terminal browser     Use the browser of the app, if it is on in Settings.
 agent-terminal help        Show this text.
 TEXT
 }

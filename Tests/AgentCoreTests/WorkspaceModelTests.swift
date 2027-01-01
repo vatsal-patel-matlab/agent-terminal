@@ -139,18 +139,3 @@ func droppingInTheSamePlaceDoesNothing(gap: Int) {
     #expect(FocusDirection.nearestEdge(x: 0.5, y: 0.1) == .up)
     #expect(FocusDirection.nearestEdge(x: 0.5, y: 0.9) == .down)
 }
-
-@Test func aPaneBesideAnotherLeavesTheFocusAlone() {
-    let first = PaneID(), second = PaneID(), browser = PaneID()
-    var model = WorkspaceModel(initialPane: first)
-    model.addTab(second)
-    let isBeside = model.addBeside(first, newPane: browser)
-    #expect(isBeside)
-    #expect(model.focusedPane == second)
-    #expect(model.tabs == [first, browser, second])
-    model.focus(first)
-    #expect(model.focusedPane == first)
-    let wasAdded = model.addBeside(PaneID(), newPane: PaneID())
-    #expect(!wasAdded)
-    #expect(model.tabs.count == 3)
-}
