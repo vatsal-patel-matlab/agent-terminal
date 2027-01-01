@@ -13,8 +13,12 @@ extension WorkspaceController {
     }
 
     /// Opens the folder of a stopped task again. Claude starts, and no prompt is sent.
+    /// When its tab came back after a restart, its conversation goes on there, so the task is not open twice.
     @discardableResult
     func reopenTask(_ task: AgentTask) -> PaneID? {
+        if let pane = resumeOffers.first(where: { $0.value.taskID == task.id })?.key {
+            return resumeClaude(in: pane) ? pane : nil
+        }
         // Several agents may share the project folder, but a worktree has one.
         guard !task.usesWorktree || mayStartClaude(in: task.worktreePath) else { return nil }
         let claude = accounts.account(in: task.claudeFolder)
@@ -22,9 +26,13 @@ extension WorkspaceController {
             in: task.projectFolder, title: task.name,
             command: task.usesWorktree ? worktreeCommand(task.name, claude: claude) : claude.command, worktree: task.worktreePath
         )
+        linkTask(task, to: pane)
+        return pane
+    }
+
+    func linkTask(_ task: AgentTask, to pane: PaneID) {
         dashboard?.tasks.markReopened(task.id, pane: pane)
         dashboard?.saveTasks()
-        return pane
     }
 
     func continueWaitingTasks() {

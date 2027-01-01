@@ -64,6 +64,11 @@ public struct PaneTree: Equatable, Sendable {
         focusedPaneID = initialPane
     }
 
+    init(root: PaneTreeNode) {
+        self.root = root
+        focusedPaneID = root.firstPane
+    }
+
     public func paneIDs() -> [PaneID] {
         var ids: [PaneID] = []
         collectPaneIDs(node: root, into: &ids)
@@ -125,7 +130,12 @@ public struct PaneTree: Equatable, Sendable {
 
     /// `paneID` is the first pane after the divider, which identifies one split.
     public mutating func updateRatio(splitBefore paneID: PaneID, ratio: Double) {
-        root = withRatio(min(0.9, max(0.1, ratio)), splitBefore: paneID, in: root)
+        root = withRatio(Self.usableRatio(ratio), splitBefore: paneID, in: root)
+    }
+
+    /// Both sides of a split stay large enough to see.
+    static func usableRatio(_ ratio: Double) -> Double {
+        ratio.isFinite ? min(0.9, max(0.1, ratio)) : 0.5
     }
 
     private func contains(paneID: PaneID) -> Bool {

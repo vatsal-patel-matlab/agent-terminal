@@ -5,10 +5,12 @@ import SwiftUI
 @MainActor
 final class SettingsWindow {
     private let browser: BrowserSettings
+    private let tabs: TabSettings
     private var window: NSWindow?
 
-    init(browser: BrowserSettings) {
+    init(browser: BrowserSettings, tabs: TabSettings) {
         self.browser = browser
+        self.tabs = tabs
     }
 
     func show() {
@@ -18,7 +20,7 @@ final class SettingsWindow {
     }
 
     private func makeWindow() -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(browser: browser)))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(browser: browser, tabs: tabs)))
         window.title = "Settings"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
@@ -30,6 +32,7 @@ final class SettingsWindow {
 
 struct SettingsView: View {
     @ObservedObject var browser: BrowserSettings
+    @ObservedObject var tabs: TabSettings
 
     var body: some View {
         Form {
@@ -43,6 +46,12 @@ struct SettingsView: View {
                     Text("Claude can open and test pages in it. It can then also see and use every site where you are logged in there. Sessions that are already open learn about it after a restart.")
                 }
                 .disabled(!browser.isOn)
+            }
+            Section("Tabs") {
+                Toggle(isOn: $tabs.reopens) {
+                    Text("Open my tabs again when the app starts")
+                    Text("With their splits, names and folders. Claude does not start by itself: a tab where it was open offers to resume the conversation.")
+                }
             }
         }
         .formStyle(.grouped)

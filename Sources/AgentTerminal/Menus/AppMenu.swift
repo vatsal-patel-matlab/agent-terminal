@@ -6,6 +6,8 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     private let claudeConnection: ClaudeConnection
     private let inbox: InboxPanel
     private let updatePopover: UpdatePopover
+    let accountMenu = NSMenu()
+    let layoutMenu = NSMenu()
 
     init(
         workspace: WorkspaceController, claudeConnection: ClaudeConnection, inbox: InboxPanel,
@@ -16,6 +18,8 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
         self.inbox = inbox
         self.updatePopover = updatePopover
         super.init()
+        accountMenu.delegate = self
+        layoutMenu.delegate = self
     }
 
     /// macOS calls this each time a menu opens.
@@ -26,13 +30,18 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
         if menuItem.action == #selector(openClaude(_:)) {
             menuItem.title = "Open \(workspace.accounts.chosen.name)"
         }
+        if menuItem.action == #selector(resumeClaude(_:)) { return workspace.mayResumeFocusedPane }
+        if menuItem.action == #selector(saveLayout(_:)) { return workspace.maySaveLayout }
         return true
     }
 
-    /// The list of accounts.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items = menu === layoutMenu ? layoutItems() : accountItems()
+    }
+
+    private func accountItems() -> [NSMenuItem] {
         let accounts = workspace.accounts
-        menu.items = accounts.all.map { account in
+        return accounts.all.map { account in
             let item = NSMenuItem(title: accounts.title(of: account), action: #selector(openClaudeAccount(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = account.folder
@@ -41,9 +50,33 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
         }
     }
 
-    /// An account that is new since the last look is in the list the next time.
+    private func layoutItems() -> [NSMenuItem] {
+        let names = workspace.layouts?.all.map(\.name) ?? []
+        var items = names.map { layoutItem($0, name: $0, action: #selector(openLayout(_:))) }
+        if workspace.layouts?.isUnreadable == true {
+            // Without an action it is only a line of text.
+            items.append(NSMenuItem(title: "The saved layouts cannot be read", action: nil, keyEquivalent: ""))
+        }
+        if !items.isEmpty { items.append(.separator()) }
+        items.append(layoutItem("Save Layout…", name: nil, action: #selector(saveLayout(_:))))
+        guard !names.isEmpty else { return items }
+        let delete = NSMenuItem(title: "Delete Layout", action: nil, keyEquivalent: "")
+        let deleteMenu = NSMenu()
+        deleteMenu.items = names.map { layoutItem("Delete \($0)…", name: $0, action: #selector(deleteLayout(_:))) }
+        delete.submenu = deleteMenu
+        return items + [delete]
+    }
+
+    private func layoutItem(_ title: String, name: String?, action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.representedObject = name
+        return item
+    }
+
+    /// What is new since the last look is in the list the next time.
     func menuWillOpen(_ menu: NSMenu) {
-        workspace.accounts.refreshIfOld()
+        if menu === layoutMenu { workspace.layouts?.refresh() } else { workspace.accounts.refreshIfOld() }
     }
 
     /// Otherwise macOS builds the list for every shortcut that is pressed.
@@ -56,6 +89,12 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
         workspace.openClaude(workspace.accounts.account(in: sender.representedObject as? String))
     }
 
+    @objc func openLayout(_ sender: NSMenuItem) { layoutName(of: sender).map(workspace.openLayout) }
+    @objc func deleteLayout(_ sender: NSMenuItem) { layoutName(of: sender).map(workspace.deleteLayout) }
+    @objc func saveLayout(_ sender: Any?) { workspace.presentSaveLayout() }
+    private func layoutName(of item: NSMenuItem) -> String? { item.representedObject as? String }
+
+    @objc func resumeClaude(_ sender: Any?) { workspace.resumeClaude(in: workspace.model.focusedPane) }
     @objc func openClaude(_ sender: Any?) { workspace.openClaude(workspace.accounts.chosen) }
     @objc func newTab(_ sender: Any?) { workspace.newTab() }
     @objc func closeTab(_ sender: Any?) { workspace.closeFocusedTab() }
@@ -123,16 +162,14 @@ enum AppMenu {
         item.submenu = menu
         menu.addItem(targetItem(menuTarget, title: "New Tab", action: #selector(AppMenuTarget.newTab(_:)), key: "t"))
         menu.addItem(targetItem(menuTarget, title: "Open Claude", action: #selector(AppMenuTarget.openClaude(_:)), key: "C", modifiers: [.command, .shift]))
-        let accounts = NSMenuItem(title: "Open Claude Account", action: nil, keyEquivalent: "")
-        let accountMenu = NSMenu()
-        accountMenu.delegate = menuTarget
-        accounts.submenu = accountMenu
-        menu.addItem(accounts)
+        menu.addItem(submenuItem("Open Claude Account", menu: menuTarget.accountMenu))
+        menu.addItem(targetItem(menuTarget, title: "Resume Claude", action: #selector(AppMenuTarget.resumeClaude(_:)), key: "c", modifiers: [.command, .option]))
         menu.addItem(targetItem(menuTarget, title: "New Agent Task", action: #selector(AppMenuTarget.newAgentTask(_:)), key: "N", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Close Tab", action: #selector(AppMenuTarget.closeTab(_:)), key: "w"))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Split Right", action: #selector(AppMenuTarget.splitRight(_:)), key: "d"))
         menu.addItem(targetItem(menuTarget, title: "Split Down", action: #selector(AppMenuTarget.splitDown(_:)), key: "D", modifiers: [.command, .shift]))
+        menu.addItem(submenuItem("Layouts", menu: menuTarget.layoutMenu))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(arrowItem(menuTarget, title: "Focus Pane Left", action: #selector(AppMenuTarget.focusLeft(_:)), arrow: .left))
         menu.addItem(arrowItem(menuTarget, title: "Focus Pane Right", action: #selector(AppMenuTarget.focusRight(_:)), arrow: .right))
@@ -201,6 +238,12 @@ enum AppMenu {
         item.submenu = menu
         menu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         menu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        return item
+    }
+
+    private static func submenuItem(_ title: String, menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = menu
         return item
     }
 

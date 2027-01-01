@@ -36,6 +36,16 @@ alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'
 - **Connect:** choose **Agent Terminal > Connect Claude Code…** and tick the accounts. Each has its own settings file and its own backup.
 - **Choose:** **Shell > Open Claude Account**, or the account menu in **New Agent Task**. The app remembers your last choice, and **⇧⌘C** opens it in a new tab.
 
+## Your tabs after a restart
+
+After you quit, update or restart, the app opens your tabs again, with their splits, sizes, names and folders. A folder that is gone becomes your home folder, and the app says so.
+
+Claude does not start by itself. A tab where it was open shows **Resume Claude** (**⌥⌘C**), which goes on with the same conversation in the same account. The app saves no terminal text, prompts or commands. To turn this off: **Agent Terminal > Settings… > Open my tabs again when the app starts**.
+
+## Layouts
+
+Save a set of splits that you use often, and open it in one step. **Shell > Layouts > Save Layout…** asks for a name and, if you like, a start command for each terminal, such as `claude` or `npm run dev`. A saved layout is in the same menu. It opens as new tabs and runs its commands. If a folder is missing, that terminal opens in your home folder and its command does not run.
+
 ## Browser
 
 The app has a browser of its own. It is off, so you can go on with your normal one. To use it, open **Agent Terminal > Settings…** (**⌘,**):

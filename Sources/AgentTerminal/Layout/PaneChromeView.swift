@@ -25,6 +25,8 @@ protocol PaneChromeViewDelegate: AnyObject {
     func paneChromeViewGit(_ view: PaneChromeView) -> PaneGitBarState
     func paneChromeViewDidRequestReview(_ view: PaneChromeView)
     func paneChromeViewDidRequestNewTask(_ view: PaneChromeView)
+    func paneChromeViewOffersResume(_ view: PaneChromeView) -> Bool
+    func paneChromeView(_ view: PaneChromeView, didAnswerResume resume: Bool)
 }
 
 struct PaneGitBarState {
@@ -84,6 +86,10 @@ final class PaneChromeView: NSView {
         gitBar.onNewTask = { [weak self] in
             guard let self else { return }
             delegate?.paneChromeViewDidRequestNewTask(self)
+        }
+        footer.resumeBar.onAnswer = { [weak self] resume in
+            guard let self else { return }
+            delegate?.paneChromeView(self, didAnswerResume: resume)
         }
         queueBar.isHidden = true
         queueList.isHidden = true
@@ -156,6 +162,7 @@ final class PaneChromeView: NSView {
         titleLabel.stringValue = title
         titleLabel.textColor = focused ? Theme.text : Theme.mutedText
         statusIcon.update(status)
+        footer.resumeBar.isHidden = delegate?.paneChromeViewOffersResume(self) != true
         DoneRing.update(borderView.layer, status: status, width: 3, otherwise: (borderColor(focused: focused), 1))
         if justFinished {
             DoneRing.pulse(borderView.layer)

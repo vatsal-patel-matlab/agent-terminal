@@ -65,7 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let workspace = WorkspaceController(
             store: store, socketPath: hookServer.socketPath, accounts: accounts, browserSettings: browserSettings
         )
-        let settingsWindow = SettingsWindow(browser: browserSettings)
+        let tabSettings = TabSettings(defaults: .standard)
+        workspace.tabMemory = TabMemory(url: PrivateFile.inSupportFolder(SavedWorkspace.fileName), settings: tabSettings)
+        workspace.layouts = LayoutLibrary(url: PrivateFile.inSupportFolder(LayoutFile.fileName))
+        let settingsWindow = SettingsWindow(browser: browserSettings, tabs: tabSettings)
         self.settingsWindow = settingsWindow
         workspace.showSettings = { settingsWindow.show() }
         self.workspace = workspace

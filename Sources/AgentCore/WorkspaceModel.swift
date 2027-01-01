@@ -11,6 +11,15 @@ public struct WorkspaceModel: Equatable, Sendable {
         titles[initialPane] = unusedTitle()
     }
 
+    /// Nil without groups. A pane without a title gets a new one.
+    init?(groups: [PaneTree], titles: [(PaneID, String)], selectedGroupIndex: Int) {
+        guard groups.indices.contains(selectedGroupIndex) else { return nil }
+        self.groups = groups
+        self.selectedGroupIndex = selectedGroupIndex
+        titles.forEach { rename($0.0, to: $0.1) }
+        for pane in tabs where self.titles[pane] == nil { self.titles[pane] = unusedTitle() }
+    }
+
     /// All panes in tab bar order.
     public var tabs: [PaneID] { groups.flatMap { $0.paneIDs() } }
     public var selectedGroup: PaneTree { groups[selectedGroupIndex] }
@@ -52,6 +61,13 @@ public struct WorkspaceModel: Equatable, Sendable {
         titles[pane] = unusedTitle()
         groups.append(PaneTree(initialPane: pane))
         if focused { focus(pane) }
+    }
+
+    /// Several panes side by side, in front of the others.
+    public mutating func addGroup(_ group: PaneTree) {
+        groups.append(group)
+        for pane in group.paneIDs() { titles[pane] = unusedTitle() }
+        focus(group.focusedPaneID)
     }
 
     public mutating func splitFocused(axis: SplitAxis, newPane: PaneID) {

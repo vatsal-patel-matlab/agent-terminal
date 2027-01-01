@@ -10,7 +10,7 @@ struct StartingAgent {
     /// Claude can wait for an answer in its terminal, such as "Do you trust this folder?".
     var takesLong: Bool { typedAt.map { Date().timeIntervalSince($0) > StartingAgent.normalSeconds } ?? false }
 
-    private static let normalSeconds: TimeInterval = 12
+    static let normalSeconds: TimeInterval = 12
 }
 
 /// Worktrees: what the lists show about them, and what their buttons do.
@@ -98,13 +98,18 @@ extension WorkspaceController {
         let staysOnPage = dashboardVisible
         let pane = openTab(in: folder, title: title, command: command, focused: inFront && !staysOnPage)
         startingAgents[pane] = StartingAgent(worktree: worktree)
+        showStarting(pane, byUser: byUser)
+        return pane
+    }
+
+    /// The Agents page goes to an agent that the user started there.
+    func showStarting(_ pane: PaneID, byUser: Bool) {
         refreshUI()
-        if byUser, staysOnPage {
+        if byUser, dashboardVisible {
             dashboard?.model.page = .conversation
             dashboard?.select(pane.rawValue.uuidString)
         }
         dashboard?.reload()
-        return pane
     }
 
     /// Until Claude reports, or until its command ends without a report.

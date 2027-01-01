@@ -44,6 +44,8 @@ public struct HookEvent: Equatable, Sendable {
     public let tool: ToolFields
     /// StopFailure error type, such as `rate_limit`. Other events leave this empty.
     public let failureKind: String?
+    /// The folder of the Claude account that sent this, when the hook tells it.
+    public let claudeFolder: String?
 
     public enum Kind: Equatable, Sendable {
         case sessionStart(source: String?)
@@ -82,7 +84,7 @@ public struct HookEvent: Equatable, Sendable {
     public init(
         sessionID: String, agentID: String?, kind: Kind, alertText: String? = nil,
         promptText: String? = nil, lastMessage: String? = nil, workingDirectory: String? = nil,
-        tool: ToolFields = ToolFields(), failureKind: String? = nil
+        tool: ToolFields = ToolFields(), failureKind: String? = nil, claudeFolder: String? = nil
     ) {
         self.sessionID = sessionID
         self.agentID = agentID
@@ -93,6 +95,7 @@ public struct HookEvent: Equatable, Sendable {
         self.workingDirectory = workingDirectory
         self.tool = tool
         self.failureKind = failureKind
+        self.claudeFolder = claudeFolder
     }
 
     public static func parse(_ data: Data) -> HookEvent? {
@@ -142,8 +145,16 @@ public struct HookEvent: Equatable, Sendable {
             lastMessage: stringValue(object["last_assistant_message"]),
             workingDirectory: nonemptyString(object["cwd"]),
             tool: ToolFields.parse(object, eventName: name),
-            failureKind: name == "StopFailure" ? shortField(object["error"]) : nil
+            failureKind: name == "StopFailure" ? shortField(object["error"]) : nil,
+            claudeFolder: nonemptyString(object["transcript_path"]).flatMap(claudeFolder)
         )
+    }
+
+    /// Claude keeps each conversation in `<account folder>/projects/<project>/<session>.jsonl`.
+    private static func claudeFolder(ofTranscript path: String) -> String? {
+        let projects = ((path as NSString).deletingLastPathComponent as NSString).deletingLastPathComponent as NSString
+        guard projects.isAbsolutePath, projects.lastPathComponent == "projects" else { return nil }
+        return projects.deletingLastPathComponent
     }
 
     private static func stringValue(_ value: Any?) -> String? {
