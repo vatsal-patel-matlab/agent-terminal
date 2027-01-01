@@ -17,7 +17,17 @@ enum ProcessInspection {
     }
 
     static func hasRunningCommand(shellPID: pid_t) -> Bool {
-        guard shellPID > 0 else { return false }
+        !children(of: shellPID).isEmpty
+    }
+
+    /// The commands that have the keyboard now. A stopped one (Control-Z) is not among them: then the shell reads the keys.
+    static func foregroundChildren(of shellPID: pid_t) -> Set<pid_t> {
+        guard let shell = basicInfo(of: shellPID), shell.e_tpgid > 0 else { return [] }
+        return Set(children(of: shellPID).filter { basicInfo(of: $0)?.pbi_pgid == shell.e_tpgid })
+    }
+
+    private static func children(of shellPID: pid_t) -> [pid_t] {
+        guard shellPID > 0 else { return [] }
         var children = [pid_t](repeating: 0, count: 64)
         // Returns the number of children, not a byte count.
         let childCount = proc_listchildpids(
@@ -25,7 +35,15 @@ enum ProcessInspection {
             &children,
             Int32(children.count * MemoryLayout<pid_t>.size)
         )
-        return childCount > 0
+        return Array(children.prefix(max(0, Int(childCount))))
+    }
+
+    private static func basicInfo(of pid: pid_t) -> proc_bsdinfo? {
+        guard pid > 0 else { return nil }
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return info
     }
 
     static func workingDirectory(of pid: pid_t) -> String? {

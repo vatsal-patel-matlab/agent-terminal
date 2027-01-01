@@ -10,6 +10,7 @@ final class MenuBarItem: NSObject {
     private let onOpen: (PaneID?) -> Void
     private let onInbox: () -> Void
     private var shown: [AgentOverview.Counter]?
+    private var phoneIsOn = false
 
     init(
         store: AgentStore, placeOf: @escaping (PaneID) -> String, onOpen: @escaping (PaneID?) -> Void,
@@ -26,14 +27,25 @@ final class MenuBarItem: NSObject {
         refresh()
     }
 
+    /// Phone access must never be on without a sign of it.
+    func showPhone(_ isOn: Bool) {
+        guard isOn != phoneIsOn else { return }
+        phoneIsOn = isOn
+        shown = nil
+        refresh()
+    }
+
     func refresh() {
         let counters = AgentOverview(store.summaries).counters
         guard counters != shown else { return }
         shown = counters
         let spoken = counters.isEmpty ? "nothing active" : counters.map(\.spokenText).joined(separator: ", ")
+        let phone = phoneIsOn ? ", phone access is on" : ""
+        item.button?.title = phoneIsOn ? " Phone on" : ""
+        item.button?.imagePosition = .imageLeading
         item.button?.image = MenuBarImage.make(counters)
-        item.button?.toolTip = "Agent Terminal: \(spoken)"
-        item.button?.setAccessibilityLabel("Agent Terminal, \(spoken)")
+        item.button?.toolTip = "Agent Terminal: \(spoken)\(phone)"
+        item.button?.setAccessibilityLabel("Agent Terminal, \(spoken)\(phone)")
     }
 
     @objc private func openAgent(_ sender: NSMenuItem) {

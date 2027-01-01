@@ -1,7 +1,7 @@
 import AgentCore
 import Foundation
 
-/// Runs one Git process off the main thread, with a time limit and a 10 MB cap. The installer of updates runs here too.
+/// Runs one Git process off the main thread, with a time limit and a 10 MB cap. The GitHub tool runs here too.
 enum GitProcess {
     /// Git, with settings that count only for this call, or another program with its own variables.
     enum Program: Sendable {

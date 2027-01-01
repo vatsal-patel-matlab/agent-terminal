@@ -4,7 +4,7 @@ import Foundation
 
 @MainActor
 final class ClaudeConnection: NSObject {
-    private static let settingsURL = FileManager.default.homeDirectoryForCurrentUser
+    static let settingsURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".claude")
         .appendingPathComponent("settings.json")
 

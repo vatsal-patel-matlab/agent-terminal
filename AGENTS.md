@@ -102,7 +102,7 @@ Categories: `app`, `terminal`, `hooks`, `status`, `alerts`, `inbox`, `queue`, `s
 
 1. The app never approves anything by itself. Allow needs a user action on that exact request.
 2. If anything fails, send no decision, so Claude shows its own prompt.
-3. The socket folder is readable only by the user (`0700`). No network ports.
+3. The socket folder is readable only by the user (`0700`). No network ports, except phone access (`plans/PLAN.md`, step 8): off by default, listens only on `127.0.0.1`, and every request needs a paired phone's key. Only pairing works without a key: it needs a one-time code and a click on the Mac.
 4. Never replace `~/.claude/settings.json`. Back it up and change only our entries. If it is not valid JSON, change nothing.
 5. Automatic tests use temporary folders, never the real `~/.claude` or `~/.config`.
 6. Show the full command before Allow.

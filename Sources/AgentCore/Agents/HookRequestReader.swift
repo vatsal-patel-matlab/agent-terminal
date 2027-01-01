@@ -7,6 +7,8 @@ public struct HookRequestReader {
         case bad(status: Int)
     }
 
+    /// Set when the hook belongs to a phone session.
+    public private(set) var phone: PhoneHookMark?
     private var buffer = Data()
     private var outcome: Result?
 
@@ -26,7 +28,7 @@ public struct HookRequestReader {
         return result
     }
 
-    private func parse() -> Result {
+    private mutating func parse() -> Result {
         guard let separator = buffer.range(of: Self.headerSeparator) else {
             if buffer.count > AgentTerminalHook.maxHeaderBytes {
                 return .bad(status: 400)
@@ -52,6 +54,8 @@ public struct HookRequestReader {
         var contentLength: Int?
         var paneID: String?
         var canAnswer = false
+        var phoneToken: String?
+        var isGuard = false
         for line in lines.dropFirst() {
             guard let colon = line.firstIndex(of: ":") else {
                 continue
@@ -76,6 +80,12 @@ public struct HookRequestReader {
             if name == AgentTerminalHook.canAnswerHeader.lowercased() {
                 canAnswer = value == "1"
             }
+            if name == AgentTerminalHook.phoneHeader.lowercased() {
+                phoneToken = value
+            }
+            if name == AgentTerminalHook.guardHeader.lowercased() {
+                isGuard = value == "1"
+            }
         }
         guard let length = contentLength else {
             return .bad(status: 400)
@@ -90,6 +100,10 @@ public struct HookRequestReader {
         let available = buffer.distance(from: bodyStart, to: buffer.endIndex)
         if available < length {
             return .needMore
+        }
+        // A guard without a token keeps an empty one. No session has that, so its tool call is denied.
+        if phoneToken != nil || isGuard {
+            phone = PhoneHookMark(token: phoneToken ?? "", isGuard: isGuard)
         }
         let bodyEnd = buffer.index(bodyStart, offsetBy: length)
         let body = Data(buffer[bodyStart..<bodyEnd])

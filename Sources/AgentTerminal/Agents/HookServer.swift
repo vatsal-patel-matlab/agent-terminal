@@ -39,7 +39,7 @@ final class HookReply: @unchecked Sendable {
 
 final class HookServer {
     /// Called on the main thread with a complete request.
-    var onRequest: ((String, Data, Bool, HookReply) -> Void)?
+    var onRequest: ((String, Data, Bool, PhoneHookMark?, HookReply) -> Void)?
     private let queue = DispatchQueue(label: "dev.agentterminal.hooks")
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: HookConnection] = [:]
@@ -238,12 +238,14 @@ private final class HookConnection {
                 self?.queue.async { self?.write(status: 200, body: body) }
             }
             self.reply = reply
+            let phone = reader.phone
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 MainActor.assumeIsolated {
-                    self.server?.onRequest?(paneID, body, canAnswer, reply)
+                    self.server?.onRequest?(paneID, body, canAnswer, phone, reply)
                     if !reply.isHeld {
-                        reply.send(Data())
+                        // For the guard an empty reply means yes, so a guard that nobody answered gets a no.
+                        reply.send(phone?.isGuard == true ? PhoneGuard.reply("The app did not check this step.") : Data())
                     }
                 }
                 self.queue.async {
