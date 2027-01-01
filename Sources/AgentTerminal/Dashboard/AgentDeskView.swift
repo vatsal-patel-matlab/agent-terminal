@@ -42,7 +42,9 @@ struct AgentDeskView: View {
     /// What Claude does not show itself. The terminal has the whole page when there is nothing.
     private func dock(_ detail: DashboardDetail) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let note = detail.healthNote, detail.request == nil { HealthLine(note: note) }
+            if let note = detail.healthNote, detail.request == nil {
+                HealthLine(note: note, limit: detail.limit, onContinue: actions.continueAtReset)
+            }
             if let request = detail.request {
                 RequestDock(request: request, model: model, actions: actions)
             }
@@ -114,11 +116,19 @@ private struct WaitingTaskView: View {
 
 private struct HealthLine: View {
     let note: String
+    let limit: LimitContinue.State?
+    let onContinue: (Bool) -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
             Text(note)
+            if let limit, let title = limit.button(now: Date()) {
+                Spacer()
+                Button(title) { onContinue(!limit.isWaiting) }
+                    .buttonStyle(DashboardButtonStyle(kind: limit.isWaiting ? .quiet : .filled))
+                    .accessibilityLabel(limit.spokenButton(now: Date()) ?? title)
+            }
         }
         .font(.system(size: 13))
         .foregroundStyle(Color(Theme.statusPermission))

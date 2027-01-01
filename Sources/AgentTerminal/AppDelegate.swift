@@ -73,7 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         workspace.tabMemory = TabMemory(url: PrivateFile.inSupportFolder(SavedWorkspace.fileName), settings: tabSettings)
         workspace.layouts = SavedItemLibrary()
         workspace.prompts = SavedItemLibrary()
-        let keepAwake = KeepAwake(store: store, defaults: .standard)
+        let keepAwake = KeepAwake(store: store, defaults: .standard) { [weak workspace] in
+            workspace?.limitContinue.keepsAwake(at: Date()) == true
+        }
+        workspace.onLimitContinueChange = { [weak keepAwake] in keepAwake?.refresh() }
         self.keepAwake = keepAwake
         let globalShortcut = GlobalShortcut(defaults: .standard) { [weak self] in
             self?.workspace?.focusNextWaitingAgent()

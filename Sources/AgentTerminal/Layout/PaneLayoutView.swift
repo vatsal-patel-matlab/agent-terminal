@@ -35,6 +35,8 @@ protocol PaneLayoutViewDelegate: AnyObject {
     func paneLayoutView(_ view: PaneLayoutView, didRequestNewTask paneID: PaneID)
     func paneLayoutView(_ view: PaneLayoutView, offersResume paneID: PaneID) -> Bool
     func paneLayoutView(_ view: PaneLayoutView, didAnswerResume resume: Bool, paneID: PaneID)
+    func paneLayoutView(_ view: PaneLayoutView, limitStateOf paneID: PaneID) -> LimitContinue.State?
+    func paneLayoutView(_ view: PaneLayoutView, didAnswerContinue continues: Bool, paneID: PaneID)
 }
 
 @MainActor
@@ -283,6 +285,14 @@ extension PaneLayoutView: PaneChromeViewDelegate {
 
     func paneChromeView(_ view: PaneChromeView, didAnswerResume resume: Bool) {
         delegate?.paneLayoutView(self, didAnswerResume: resume, paneID: view.paneID)
+    }
+
+    func paneChromeViewLimitState(_ view: PaneChromeView) -> LimitContinue.State? {
+        delegate?.paneLayoutView(self, limitStateOf: view.paneID)
+    }
+
+    func paneChromeView(_ view: PaneChromeView, didAnswerContinue continues: Bool) {
+        delegate?.paneLayoutView(self, didAnswerContinue: continues, paneID: view.paneID)
     }
 }
 

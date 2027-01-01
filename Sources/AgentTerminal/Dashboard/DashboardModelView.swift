@@ -101,6 +101,8 @@ struct DashboardDetail: Equatable {
     var context: ContextUsage?
     var request: HeldRequest?
     var healthNote: String?
+    /// Only for an agent that stopped at the usage limit.
+    var limit: LimitContinue.State?
     var controls: DashboardControls
     /// Other agents that work in the same project folder.
     var neighbours: [String] = []
@@ -146,6 +148,8 @@ struct DashboardActions {
     var stopGroup: (String) -> Void = { _ in }
     var continueWaiting: () -> Void = {}
     var showPage: (DeskPage) -> Void = { _ in }
+    /// True to continue after the limit resets, false to cancel that.
+    var continueAtReset: (Bool) -> Void = { _ in }
     var nextStep: () -> Void = {}
 }
 

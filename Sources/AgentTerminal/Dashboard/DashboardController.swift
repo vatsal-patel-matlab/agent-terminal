@@ -226,7 +226,7 @@ final class DashboardController {
     /// Being quiet sends no event, so a clock has to look. It also runs while the dashboard is closed.
     private func startHealthTimer() {
         healthTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.checkHealth(now: Date()) }
+            Task { @MainActor in self?.lookAtClock() }
         }
     }
 

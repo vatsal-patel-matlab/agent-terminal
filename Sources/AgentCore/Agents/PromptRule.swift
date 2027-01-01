@@ -2,6 +2,8 @@ import Foundation
 
 /// Whether a prompt may be pasted into a pane, and the text that is safe to paste.
 public enum PromptRule {
+    private static let notReady = "Claude is not ready for a prompt."
+
     public struct Situation: Equatable, Sendable {
         public var paneOpen: Bool
         public var status: AgentStatus
@@ -38,11 +40,20 @@ public enum PromptRule {
 
     public static func reason(_ text: String, in situation: Situation) -> String? {
         if !situation.paneOpen { return "That tab is closed." }
-        if !situation.status.isReadyForPrompt { return "Claude is not ready for a prompt." }
+        if !situation.status.isReadyForPrompt { return notReady }
         if !situation.hasRunningCommand { return "Claude is not running in that tab." }
-        if !situation.bracketedPaste { return "Claude is not ready for a prompt." }
+        if !situation.bracketedPaste { return notReady }
         if situation.hasUnsentText { return "You have unsent text in this tab." }
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "The prompt is empty." }
         return nil
+    }
+
+    /// The one exception for a failed agent, used only by `LimitContinue`: the user asked for this prompt,
+    /// and the limit that stopped the agent has reset. Nil when it may go in.
+    public static func continueProblem(in situation: Situation) -> String? {
+        guard situation.status == .failed else { return notReady }
+        var stopped = situation
+        stopped.status = .ready
+        return reason(LimitContinue.prompt, in: stopped)
     }
 }

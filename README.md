@@ -74,6 +74,14 @@ Claude tells these numbers only to its status line, so **Connect Claude Code…*
 
 **Disconnect Claude Code…** puts your own status line back. If you update from an older version, choose **Agent Terminal > Update Claude Connection…** once.
 
+## Find an old chat
+
+Press **⇧⌘F** to find any old Claude chat by the words in it, and Return to open it again in its project folder. The command palette (**⇧⌘P**) finds chats too, from three letters on. Your chats are only read, and their text is kept in memory and never saved anywhere else.
+
+## Continue when the usage limit resets
+
+When an agent stops at the usage limit, press **Continue at 05:00** under its terminal or on the Agents page. About a minute after the limit resets, the app sends "continue" to that agent, once. You can cancel it any time before. **View > Continue All When the Limit Resets** does this for every stopped agent. Keep the app open: the plans are not kept when you quit.
+
 ## Small things that help every day
 
 - **Reopen a closed tab:** **⇧⌘T** opens it again in the same folder, and offers to resume Claude if it was open there. The app remembers the last 10 until you quit.

@@ -2,16 +2,31 @@ import AgentCore
 import AppKit
 import SwiftUI
 
-/// Finds and runs every command of the menus, and goes to every open tab (⇧⌘P).
+/// Finds and runs every command of the menus, goes to every open tab (⇧⌘P), and opens old Claude chats (⇧⌘F).
 @MainActor
 final class CommandPalette: NSObject {
+    enum Mode {
+        case everything, chats
+
+        var title: String { self == .chats ? "Search Chats" : "Command Palette" }
+        var placeholder: String { self == .chats ? "Search your Claude chats" : "Search commands, tabs and chats" }
+        /// With fewer letters, almost every chat would be found.
+        var lettersForChats: Int { self == .chats ? 0 : 3 }
+    }
+
     private static let recentKey = "paletteRecent"
+    private static let loadingPoll = 0.3
     private static let size = NSSize(width: 620, height: 400)
 
     private let workspace: WorkspaceController
     private let defaults: UserDefaults
     private let model = PaletteModel()
     private let field = NSTextField()
+    private let chats = ClaudeChatLibrary()
+    private var mode = Mode.everything
+    private var chatSearch: Task<Void, Never>?
+    /// Once for each opening of the palette, and only when chats are searched.
+    private var hasRefreshedChats = false
     private var panel: NSPanel?
     private var entries: [PaletteEntry] = []
     /// Had the keyboard before, and gets it back.
@@ -24,15 +39,25 @@ final class CommandPalette: NSObject {
         super.init()
     }
 
-    func toggle() {
-        if isOpen { close() } else { show() }
+    /// The shortcut of the other mode changes the open palette to it.
+    func toggle(_ mode: Mode = .everything) {
+        if isOpen, mode == self.mode { close() } else { show(mode) }
     }
 
-    private func show() {
+    private func show(_ mode: Mode) {
         let panel = panel ?? makePanel()
         self.panel = panel
+        if isOpen {
+            // The commands are read while the terminal has the keyboard.
+            close()
+        }
         earlierWindow = NSApp.keyWindow ?? workspace.window
-        entries = openTabs() + MenuCommands.entries(in: NSApp.mainMenu)
+        self.mode = mode
+        panel.title = mode.title
+        field.placeholderString = mode.placeholder
+        field.setAccessibilityLabel(mode.placeholder)
+        entries = mode == .chats ? [] : openTabs() + MenuCommands.entries(in: NSApp.mainMenu)
+        hasRefreshedChats = false
         field.stringValue = ""
         search()
         place(panel)
@@ -51,19 +76,65 @@ final class CommandPalette: NSObject {
         isOpen = false
         panel?.orderOut(nil)
         entries = []
-        model.show([])
+        chatSearch?.cancel()
+        model.clear()
     }
 
     /// The keyboard goes back first, so Copy and Find act on the terminal and not on the search field.
     private func run(_ entry: PaletteEntry) {
-        defaults.set(PaletteSearch.remembering(entry.item.key, in: recent), forKey: Self.recentKey)
+        if entry.chat == nil {
+            defaults.set(PaletteSearch.remembering(entry.item.key, in: recent), forKey: Self.recentKey)
+        }
         close()
         DispatchQueue.main.async { entry.run() }
     }
 
     private func search() {
         let found = PaletteSearch.ranked(entries.map(\.item), query: field.stringValue, recent: recent)
-        model.show(found.map { entries[$0] })
+        let query = field.stringValue
+        let wantsChats = query.trimmingCharacters(in: .whitespaces).count >= mode.lettersForChats
+        model.show(found.map { entries[$0] }, chatsFollow: wantsChats)
+        chatSearch?.cancel()
+        guard wantsChats else { return }
+        chatSearch = Task { [weak self] in
+            while await self?.showChats(for: query) == true {
+                try? await Task.sleep(for: .seconds(Self.loadingPoll))
+            }
+        }
+    }
+
+    /// True when more chats are still being read, so that it is worth to search again.
+    private func showChats(for query: String) async -> Bool {
+        if !hasRefreshedChats {
+            hasRefreshedChats = true
+            workspace.accounts.refreshIfOld()
+            await chats.refresh(accountFolders: workspace.accounts.all.map(\.folder))
+        }
+        // Asked first, so that the last chats are never missed.
+        let isLoading = await chats.isLoading
+        let found = await chats.search(query)
+        guard !Task.isCancelled else { return false }
+        model.showChats(chatEntries(found), isLoading: isLoading)
+        return isLoading
+    }
+
+    private func chatEntries(_ found: [ClaudeChatMatch]) -> [PaletteEntry] {
+        let folders = Array(Set(found.map(\.folder)))
+        let accounts = workspace.accounts
+        return found.map { chat in
+            let account = accounts.all.count > 1 ? accounts.account(in: chat.accountFolder).name : nil
+            let place = [
+                ProjectName.shown(chat.folder, among: folders), chat.date.formatted(.relative(presentation: .named)), account,
+            ]
+            return PaletteEntry(
+                item: PaletteItem(
+                    key: "chat \(chat.accountFolder) \(chat.session)", title: chat.title,
+                    path: place.compactMap { $0 }.joined(separator: " · ")
+                ),
+                shortcut: nil, chat: chat,
+                run: { [weak workspace] in workspace?.openChat(chat) }
+            )
+        }
     }
 
     private var recent: [String] { defaults.stringArray(forKey: Self.recentKey) ?? [] }
@@ -95,7 +166,6 @@ final class CommandPalette: NSObject {
             contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
-        panel.title = "Command Palette"
         panel.isReleasedWhenClosed = false
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.backgroundColor = Theme.window
@@ -106,8 +176,6 @@ final class CommandPalette: NSObject {
     }
 
     private func setUpField() {
-        field.placeholderString = "Search commands and tabs"
-        field.setAccessibilityLabel("Search commands and tabs")
         field.font = .systemFont(ofSize: 16)
         field.isBordered = false
         field.drawsBackground = false

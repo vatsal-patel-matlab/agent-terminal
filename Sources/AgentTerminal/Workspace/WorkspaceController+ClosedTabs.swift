@@ -25,17 +25,26 @@ extension WorkspaceController {
     }
 
     func reopenClosedTab() {
-        guard let closed = closedTabs.popLast(), let (group, panes) = SavedPaneTree.pane(closed.saved).opened() else { return }
+        guard let closed = closedTabs.popLast() else { return }
+        var saved = closed.saved
+        // The conversation was about files that are gone when the worktree was removed.
+        if !GitPaths.isFolder(closed.workFolder) { saved.session = nil }
+        openSavedTab(saved)
+        Log.layouts.info("closed tab reopened offersResume=\(saved.session != nil, privacy: .public)")
+    }
+
+    /// A new tab in front, that offers to go on with its Claude conversation.
+    @discardableResult
+    func openSavedTab(_ saved: SavedPane) -> PaneID? {
+        guard let (group, panes) = SavedPaneTree.pane(saved).opened() else { return nil }
         dashboardVisible = false
         _ = startSessions(panes)
         model.addGroup(group)
-        // The conversation was about files that are gone when the worktree was removed.
-        let offer = GitPaths.isFolder(closed.workFolder) ? closed.saved.session : nil
         for pane in panes {
-            model.rename(pane.id, to: closed.saved.title ?? "")
-            resumeOffers[pane.id] = offer
+            model.rename(pane.id, to: saved.title ?? "")
+            resumeOffers[pane.id] = saved.session
         }
         refreshAfterUserFocus()
-        Log.layouts.info("closed tab reopened offersResume=\(offer != nil, privacy: .public)")
+        return panes.first?.id
     }
 }

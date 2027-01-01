@@ -12,6 +12,13 @@ enum PromptSender {
         }
     }
 
+    /// Long enough that Esc is a key of its own and not the start of the paste that follows.
+    static let escapeDelay: TimeInterval = 0.5
+
+    static func pressEscape(in view: AgentTerminalView) {
+        view.send(data: [0x1b][...])
+    }
+
     /// Without Return. The text must have no control characters.
     static func paste(_ text: String, to view: AgentTerminalView) {
         let isBlock = view.getTerminal().bracketedPasteMode

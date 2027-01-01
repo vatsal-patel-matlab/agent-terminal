@@ -27,6 +27,8 @@ protocol PaneChromeViewDelegate: AnyObject {
     func paneChromeViewDidRequestNewTask(_ view: PaneChromeView)
     func paneChromeViewOffersResume(_ view: PaneChromeView) -> Bool
     func paneChromeView(_ view: PaneChromeView, didAnswerResume resume: Bool)
+    func paneChromeViewLimitState(_ view: PaneChromeView) -> LimitContinue.State?
+    func paneChromeView(_ view: PaneChromeView, didAnswerContinue continues: Bool)
 }
 
 struct PaneGitBarState {
@@ -91,6 +93,10 @@ final class PaneChromeView: NSView {
         footer.resumeBar.onAnswer = { [weak self] resume in
             guard let self else { return }
             delegate?.paneChromeView(self, didAnswerResume: resume)
+        }
+        footer.continueBar.onAnswer = { [weak self] continues in
+            guard let self else { return }
+            delegate?.paneChromeView(self, didAnswerContinue: continues)
         }
         queueBar.isHidden = true
         queueList.isHidden = true
@@ -175,7 +181,9 @@ final class PaneChromeView: NSView {
         }
     }
 
+    /// Also the offer to continue, because both follow what Claude tells its status line.
     func refreshGit() {
+        footer.continueBar.update(delegate?.paneChromeViewLimitState(self))
         let git = delegate?.paneChromeViewGit(self) ?? PaneGitBarState(
             status: nil, commitsAhead: 0, sharedWith: nil, inGitFolder: false, visible: false
         )

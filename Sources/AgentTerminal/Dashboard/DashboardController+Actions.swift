@@ -26,6 +26,9 @@ extension DashboardController {
             showPage: { [weak self] page in
                 if page == .conversation { self?.leaveChanges() } else { self?.show(page: page) }
             },
+            continueAtReset: { [weak self] continues in
+                self?.workspace.setContinue(continues, in: [self?.selectedPane()].compactMap { $0 })
+            },
             nextStep: { [weak self] in self?.takeNextStep() }
         )
     }

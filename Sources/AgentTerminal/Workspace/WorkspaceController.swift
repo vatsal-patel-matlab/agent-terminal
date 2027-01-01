@@ -66,6 +66,8 @@ final class WorkspaceController: NSObject {
     /// Last Stop message of each pane, kept until the next one or until the pane closes.
     var lastMessages: [PaneID: String] = [:]
     var usage = UsageBoard()
+    var limitContinue = LimitContinue()
+    var onLimitContinueChange: () -> Void = {}
     var dashboard: DashboardController?
     var handoffSheet: HandoffSheet?
     var handoffSource: PaneID?

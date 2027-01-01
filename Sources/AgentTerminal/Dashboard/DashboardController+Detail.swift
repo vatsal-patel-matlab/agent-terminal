@@ -67,12 +67,14 @@ extension DashboardController {
         let status = workspace.store.status(of: pane)
         let git = workspace.gitMonitor?.snapshot(for: pane)
         let queue = workspace.queue.queue(of: pane)
+        let limit = workspace.limitState(of: pane)
         return DashboardDetail(
             id: row.id, name: row.name, mark: row.mark, meta: meta(row, pane: pane, git: git),
             folder: git?.worktreePath ?? workspace.folder(of: pane),
             context: workspace.context(of: pane),
             request: requests.oldest(in: pane),
-            healthNote: health[pane]?.note(status: status, now: Date())?.text,
+            healthNote: limit?.note(now: Date()) ?? health[pane]?.note(status: status, now: Date())?.text,
+            limit: limit,
             controls: .agent(
                 isStarting: status == .noAgent, canMove: workspace.canMoveToCopy(pane)
             ),

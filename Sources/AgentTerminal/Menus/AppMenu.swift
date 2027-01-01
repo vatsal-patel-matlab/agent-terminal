@@ -39,6 +39,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
         if menuItem.action == #selector(saveLayout(_:)) { return workspace.maySaveLayout }
         if menuItem.action == #selector(sendSavedPrompt(_:)) { return workspace.chosenAgent != nil }
         if menuItem.action == #selector(copyLastAnswer(_:)) { return workspace.lastAnswer != nil }
+        if menuItem.action == #selector(continueAll(_:)) { return workspace.mayContinueAll }
         if menuItem.action == #selector(sendToSeveral(_:)) { return workspace.hasAgents }
         return true
     }
@@ -143,6 +144,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc func selectTab(_ sender: NSMenuItem) { workspace.selectTab(index: sender.tag - 1) }
     @objc func nextWaitingAgent(_ sender: Any?) { workspace.focusNextWaitingAgent() }
     @objc func showPalette(_ sender: Any?) { palette.toggle() }
+    @objc func searchChats(_ sender: Any?) { palette.toggle(.chats) }
     @objc func makeTextBigger(_ sender: Any?) { workspace.textSize?.makeBigger() }
     @objc func makeTextSmaller(_ sender: Any?) { workspace.textSize?.makeSmaller() }
     @objc func makeTextNormal(_ sender: Any?) { workspace.textSize?.makeNormal() }
@@ -152,6 +154,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc func showAgents(_ sender: Any?) { workspace.toggleDashboard() }
     @objc func nextStep(_ sender: Any?) { workspace.takeNextStep() }
     @objc func stopAllAgents(_ sender: Any?) { workspace.stopAllAgents() }
+    @objc func continueAll(_ sender: Any?) { workspace.setContinue(true, in: workspace.model.tabs) }
     @objc func handOffAgent(_ sender: Any?) { workspace.presentHandoff() }
     @objc func toggleGitPanel(_ sender: Any?) { workspace.toggleGitPanel() }
     @objc func toggleWorktrees(_ sender: Any?) { workspace.toggleGitPanel(page: .worktrees) }
@@ -248,12 +251,14 @@ enum AppMenu {
         let menu = NSMenu(title: "View")
         item.submenu = menu
         menu.addItem(targetItem(menuTarget, title: "Command Palette…", action: #selector(AppMenuTarget.showPalette(_:)), key: "P", modifiers: [.command, .shift]))
+        menu.addItem(targetItem(menuTarget, title: "Search Chats…", action: #selector(AppMenuTarget.searchChats(_:)), key: "F", modifiers: [.command, .shift]))
         menu.addItem(NSMenuItem.separator())
         addTextSizeItems(to: menu, menuTarget: menuTarget)
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Agents", action: #selector(AppMenuTarget.showAgents(_:)), key: "0"))
         menu.addItem(targetItem(menuTarget, title: "Next Step of Agent's Branch", action: #selector(AppMenuTarget.nextStep(_:)), key: "M", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Stop All Agents…", action: #selector(AppMenuTarget.stopAllAgents(_:)), key: "", modifiers: []))
+        menu.addItem(targetItem(menuTarget, title: "Continue All When the Limit Resets", action: #selector(AppMenuTarget.continueAll(_:)), key: "", modifiers: []))
         menu.addItem(targetItem(menuTarget, title: "Hand Off…", action: #selector(AppMenuTarget.handOffAgent(_:)), key: "", modifiers: []))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Next Waiting Agent", action: #selector(AppMenuTarget.nextWaitingAgent(_:)), key: "A", modifiers: [.command, .shift]))

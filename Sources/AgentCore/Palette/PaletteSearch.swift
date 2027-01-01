@@ -87,7 +87,8 @@ public enum PaletteSearch {
         return before.isLetter || before.isNumber ? otherLetterScore : wordStartScore
     }
 
-    private static func folded(_ text: String) -> String {
+    /// Without capitals and accents.
+    static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 }

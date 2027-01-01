@@ -21,15 +21,18 @@ extension WorkspaceController {
         let running = anyRunningCommand()
         let queued = queue.queuedCount
         let comments = review.commentCount
-        guard running || queued > 0 || comments > 0 else { return true }
-        var detail = CloseConfirmation.detail(running: running, queued: queued, tabs: queue.tabsWithQueue)
+        let continues = waitingContinues
+        guard running || queued > 0 || comments > 0 || continues > 0 else { return true }
+        var parts = [CloseConfirmation.detail(running: running, queued: queued, tabs: queue.tabsWithQueue)]
         if comments > 0 {
-            let extra = comments == 1 ? "1 unsent review comment will be lost." : "\(comments) unsent review comments will be lost."
-            detail = detail.isEmpty ? extra : "\(detail) \(extra)"
+            parts.append(comments == 1 ? "1 unsent review comment will be lost." : "\(comments) unsent review comments will be lost.")
+        }
+        if continues > 0 {
+            parts.append("\(continues == 1 ? "1 agent" : "\(continues) agents") will not continue when the usage limit resets.")
         }
         return CloseConfirmation.confirmClose(
             message: "Quit Agent Terminal?",
-            detail: detail
+            detail: parts.filter { !$0.isEmpty }.joined(separator: " ")
         )
     }
 

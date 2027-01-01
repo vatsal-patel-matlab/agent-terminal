@@ -10,10 +10,14 @@ extension WorkspaceController {
         guard report.sessionID == store.sessionID(of: pane) else {
             return Log.hooks.debug("status ignored pane=\(pane, privacy: .public) reason=other session")
         }
-        let account = report.accountFolder.map { ClaudeAccount.inFolder($0, home: homeDirectory).id }
+        let account = report.accountFolder.map(accountID)
         usage.take(report, from: pane, account: account ?? "")
         // The Agents page looks every second by itself.
         paneLayout.chrome(of: pane)?.refreshGit()
+    }
+
+    func accountID(ofFolder folder: String) -> String {
+        ClaudeAccount.inFolder(folder, home: homeDirectory).id
     }
 
     func context(of pane: PaneID) -> ContextUsage? {

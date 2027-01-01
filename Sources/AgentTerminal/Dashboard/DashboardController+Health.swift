@@ -11,6 +11,11 @@ extension DashboardController {
         reload()
     }
 
+    func lookAtClock() {
+        checkHealth(now: Date())
+        workspace.continueAfterLimits()
+    }
+
     func applyHealth(_ rule: inout HealthRule, event: HookEvent, at now: Date) {
         rule.event(at: now)
         switch event.kind {
