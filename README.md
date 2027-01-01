@@ -2,7 +2,7 @@
 
 A Mac terminal for running several Claude Code agents at once. It shows which agent needs you and lets you answer without hunting for the tab.
 
-Needs macOS 14 or later. It is an independent project, not made by Anthropic.
+Needs macOS 13 or later, like Claude Code itself. It is an independent project, not made by Anthropic.
 
 ## Install
 

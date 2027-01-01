@@ -27,14 +27,14 @@ struct ChangeListView: View {
                 }
                 .padding(.bottom, 6)
             }
-            .onChange(of: model.selected) { _, scope in scroll.scrollTo(scope) }
+            .onChange(of: model.selected) { scope in scroll.scrollTo(scope) }
         }
         .focusable()
-        .focusEffectDisabled()
+        .hidesFocusRing()
         .focused($isFocused)
         .onMoveCommand(perform: move)
-        .onKeyPress(keys: [.return, .space, .delete, .escape, "o", "c", "p"], phases: .down, action: press)
-        .onChange(of: model.focusRequests) { _, _ in
+        .onListKeys([.return, .space, .delete, .escape, .o, .c, .p], isFocused: isFocused, action: press)
+        .onChange(of: model.focusRequests) { _ in
             // After a sheet it still counts as focused, and only a real change moves the keyboard.
             isFocused = false
             Task { isFocused = true }
@@ -100,25 +100,25 @@ struct ChangeListView: View {
         actions.select(scopes[direction == .up ? max(0, index - 1) : min(scopes.count - 1, index + 1)])
     }
 
-    private func press(_ key: KeyPress) -> KeyPress.Result {
-        switch (key.key, key.modifiers.contains(.command)) {
+    private func press(_ key: ListKey, withCommand: Bool) -> Bool {
+        switch (key, withCommand) {
         case (.return, true): actions.commit()
         case (.return, false): actions.focusDiff()
         case (.space, false):
-            guard let item = model.selectedItem else { return .ignored }
+            guard let item = model.selectedItem else { return false }
             actions.toggleStage([item])
         case (.delete, true):
-            guard let item = model.selectedItem, item.kind == .unstaged else { return .ignored }
+            guard let item = model.selectedItem, item.kind == .unstaged else { return false }
             actions.discard([item])
         case (.escape, false): actions.leave()
-        case ("p", true): actions.sync()
-        case ("c", false): model.messageRequests += 1
-        case ("o", true):
-            guard let item = model.selectedItem else { return .ignored }
+        case (.p, true): actions.sync()
+        case (.c, false): model.messageRequests += 1
+        case (.o, true):
+            guard let item = model.selectedItem else { return false }
             actions.open(item.file)
-        default: return .ignored
+        default: return false
         }
-        return .handled
+        return true
     }
 }
 

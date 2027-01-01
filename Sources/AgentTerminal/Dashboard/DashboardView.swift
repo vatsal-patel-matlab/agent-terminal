@@ -17,10 +17,10 @@ struct DashboardView: View {
                     .frame(width: geo.size.width < DashboardLook.narrowWidth
                         ? DashboardLook.narrowRailWidth : DashboardLook.railWidth)
                     .focusable()
-                    .focusEffectDisabled()
+                    .hidesFocusRing()
                     .focused($listFocused)
                     .onMoveCommand(perform: move)
-                    .onKeyPress(.return) { enterTerminal() }
+                    .onListKeys([.return], isFocused: listFocused) { _, _ in enterTerminal() }
                 AgentDeskView(model: model, actions: actions, reviewBox: reviewBox, terminalBox: terminalBox)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(Theme.raised))
@@ -29,7 +29,7 @@ struct DashboardView: View {
             }
         }
         .background(Color(Theme.window))
-        .onChange(of: model.timesShown) { _, _ in listFocused = true }
+        .onChange(of: model.timesShown) { _ in listFocused = true }
     }
 
     private func move(_ direction: MoveCommandDirection) {
@@ -44,9 +44,9 @@ struct DashboardView: View {
     }
 
     /// Return never allows anything. It only moves the cursor.
-    private func enterTerminal() -> KeyPress.Result {
-        guard listFocused, !model.denying, model.selectedRow?.pane != nil else { return .ignored }
+    private func enterTerminal() -> Bool {
+        guard listFocused, !model.denying, model.selectedRow?.pane != nil else { return false }
         actions.enterTerminal()
-        return .handled
+        return true
     }
 }

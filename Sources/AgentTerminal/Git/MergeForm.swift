@@ -107,7 +107,7 @@ struct FittingScroll<Content: View>: View {
         ScrollView {
             content.readHeight($contentHeight)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .bouncesOnlyWhenScrollable()
         .frame(height: max(0, min(contentHeight, maxHeight)))
     }
 }

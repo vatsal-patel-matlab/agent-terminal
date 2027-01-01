@@ -16,7 +16,7 @@ Never say something works unless you ran it. List visual checks for the user ins
 
 ## Fixed choices
 
-- Intel Mac, Swift 6.1.2 in Swift 5 language mode, macOS 14 or later.
+- Intel Mac, Swift 6.1.2 in Swift 5 language mode, macOS 13 or later.
 - Swift Package Manager only. Full Xcode is not installed, so no `xcodebuild`, storyboards or `.xcodeproj`.
 - **SwiftTerm stays at exactly 1.21.0.** Versions from 1.99 need a newer Swift. Ask before adding any other dependency.
 - AppKit for windows, tabs, splits and terminals. SwiftUI for settings, inbox and palette.

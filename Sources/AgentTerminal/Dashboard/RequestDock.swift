@@ -29,7 +29,7 @@ struct RequestDock: View {
                 .stroke(Color(Theme.statusPermission).opacity(0.35), lineWidth: 1)
         }
         .onAppear { model.syncInbox() }
-        .onChange(of: request.id) { _, _ in model.syncInbox() }
+        .onChange(of: request.id) { _ in model.syncInbox() }
     }
 
     @ViewBuilder
