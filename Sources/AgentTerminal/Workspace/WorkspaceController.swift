@@ -10,6 +10,7 @@ final class WorkspaceController: NSObject {
     var browserTurn = BrowserTurn()
     let browserSettings: BrowserSettings
     var showSettings: () -> Void = {}
+    var textSize: TextSizeSettings?
     private var keyboardPane: PaneID?
     /// Called with the panes the user can see now.
     var onLookedAt: (([PaneID]) -> Void)?

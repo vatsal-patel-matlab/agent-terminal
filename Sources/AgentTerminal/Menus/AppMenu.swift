@@ -71,6 +71,9 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc func moveTabRight(_ sender: Any?) { workspace.moveTabRight() }
     @objc func selectTab(_ sender: NSMenuItem) { workspace.selectTab(index: sender.tag - 1) }
     @objc func nextWaitingAgent(_ sender: Any?) { workspace.focusNextWaitingAgent() }
+    @objc func makeTextBigger(_ sender: Any?) { workspace.textSize?.makeBigger() }
+    @objc func makeTextSmaller(_ sender: Any?) { workspace.textSize?.makeSmaller() }
+    @objc func makeTextNormal(_ sender: Any?) { workspace.textSize?.makeNormal() }
     @objc func showInbox(_ sender: Any?) { inbox.toggle() }
     @objc func addToQueue(_ sender: Any?) { workspace.openQueueComposer() }
     @objc func newAgentTask(_ sender: Any?) { workspace.presentNewTask() }
@@ -170,6 +173,8 @@ enum AppMenu {
         let item = NSMenuItem()
         let menu = NSMenu(title: "View")
         item.submenu = menu
+        addTextSizeItems(to: menu, menuTarget: menuTarget)
+        menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Agents", action: #selector(AppMenuTarget.showAgents(_:)), key: "0"))
         menu.addItem(targetItem(menuTarget, title: "Next Step of Agent's Branch", action: #selector(AppMenuTarget.nextStep(_:)), key: "M", modifiers: [.command, .shift]))
         menu.addItem(targetItem(menuTarget, title: "Stop All Agents…", action: #selector(AppMenuTarget.stopAllAgents(_:)), key: "", modifiers: []))
@@ -193,6 +198,18 @@ enum AppMenu {
             menu.addItem(tabItem)
         }
         return item
+    }
+
+    private static func addTextSizeItems(to menu: NSMenu, menuTarget: AppMenuTarget) {
+        let bigger = #selector(AppMenuTarget.makeTextBigger(_:))
+        menu.addItem(targetItem(menuTarget, title: "Bigger Text", action: bigger, key: "+"))
+        // The same key as "+" without Shift.
+        let withoutShift = targetItem(menuTarget, title: "Bigger Text", action: bigger, key: "=")
+        withoutShift.isHidden = true
+        withoutShift.allowsKeyEquivalentWhenHidden = true
+        menu.addItem(withoutShift)
+        menu.addItem(targetItem(menuTarget, title: "Smaller Text", action: #selector(AppMenuTarget.makeTextSmaller(_:)), key: "-"))
+        menu.addItem(targetItem(menuTarget, title: "Normal Text Size", action: #selector(AppMenuTarget.makeTextNormal(_:)), key: "0", modifiers: [.command, .option]))
     }
 
     private static func makeWindowMenu() -> NSMenuItem {

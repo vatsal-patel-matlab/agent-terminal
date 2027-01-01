@@ -6,6 +6,7 @@ extension WorkspaceController {
     func startSession(_ pane: PaneID, directory: String) {
         let session = TerminalPaneSession(paneID: pane, startDirectory: directory, socketPath: socketPath)
         session.delegate = self
+        applyTextSize(to: session)
         sessions[pane] = session
         store.add(pane: pane)
         session.startShell()

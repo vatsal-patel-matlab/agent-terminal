@@ -5,10 +5,12 @@ import SwiftUI
 @MainActor
 final class SettingsWindow {
     private let browser: BrowserSettings
+    private let textSize: TextSizeSettings
     private var window: NSWindow?
 
-    init(browser: BrowserSettings) {
+    init(browser: BrowserSettings, textSize: TextSizeSettings) {
         self.browser = browser
+        self.textSize = textSize
     }
 
     func show() {
@@ -18,7 +20,7 @@ final class SettingsWindow {
     }
 
     private func makeWindow() -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(browser: browser)))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(browser: browser, textSize: textSize)))
         window.title = "Settings"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
@@ -30,9 +32,11 @@ final class SettingsWindow {
 
 struct SettingsView: View {
     @ObservedObject var browser: BrowserSettings
+    let textSize: TextSizeSettings
 
     var body: some View {
         Form {
+            TextSizeSection(textSize: textSize)
             Section("Browser") {
                 Toggle(isOn: $browser.isOn) {
                     Text("Show a browser in the app")

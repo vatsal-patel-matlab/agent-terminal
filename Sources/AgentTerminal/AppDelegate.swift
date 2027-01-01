@@ -65,7 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let workspace = WorkspaceController(
             store: store, socketPath: hookServer.socketPath, accounts: accounts, browserSettings: browserSettings
         )
-        let settingsWindow = SettingsWindow(browser: browserSettings)
+        let textSize = TextSizeSettings(defaults: .standard)
+        workspace.attachTextSize(textSize)
+        let settingsWindow = SettingsWindow(browser: browserSettings, textSize: textSize)
         self.settingsWindow = settingsWindow
         workspace.showSettings = { settingsWindow.show() }
         self.workspace = workspace

@@ -45,6 +45,10 @@ The app has a browser of its own. It is off, so you can go on with your normal o
 
 If you update from an older version, choose **Agent Terminal > Update Claude Connection…** once before you let Claude use it, and restart open Claude sessions.
 
+## Text size
+
+**⌘+** and **⌘-** make the text bigger and smaller in all terminals at once, and **⌥⌘0** makes it normal again. The app remembers the size. You can also set it in **Agent Terminal > Settings…**.
+
 ## Update
 
 When there is a new version, the button at the top right says **Update**. Click it to see what is new, then choose **Restart and Update** or **Update When I Quit**. The app never restarts by itself. When the app is closed, `agent-terminal update` does the same.
