@@ -22,12 +22,23 @@ final class GitRunner: @unchecked Sendable {
     let gitPath: String?
     let supportsMerge: Bool
 
-    private static let searchFolders = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
+    /// `-c name=value` pairs before every command.
+    private let settings: [String]
+
+    static let searchFolders = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
 
     init(gitPath: String? = nil) {
-        let found = gitPath ?? GitRunner.findGit(in: GitRunner.searchFolders)
+        let found = gitPath ?? GitRunner.find("git")
         self.gitPath = found
+        self.settings = []
         self.supportsMerge = GitRunner.versionSupportsMerge(gitPath: found)
+    }
+
+    /// The same Git, with settings that count more than the ones on disk.
+    init(like other: GitRunner, settings: [String]) {
+        gitPath = other.gitPath
+        supportsMerge = other.supportsMerge
+        self.settings = settings
     }
 
     func run(
@@ -40,21 +51,18 @@ final class GitRunner: @unchecked Sendable {
         guard let gitPath else {
             return GitResult(exitCode: 127, stdout: Data(), stderr: "git not found", timedOut: false, truncated: false)
         }
-        let folders = Self.searchFolders
-        return await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                let result = GitProcess.run(
-                    gitPath: gitPath, arguments: arguments, directory: directory,
-                    reading: reading, timeout: timeout, pathFolders: folders
-                )
-                continuation.resume(returning: result)
-            }
+        let settings = settings
+        return await GitProcess.inBackground {
+            GitProcess.run(
+                gitPath: gitPath, arguments: arguments, directory: directory,
+                reading: reading, timeout: timeout, pathFolders: Self.searchFolders, program: .git(settings: settings)
+            )
         }
     }
 
-    private static func findGit(in folders: [String]) -> String? {
-        for folder in folders {
-            let path = (folder as NSString).appendingPathComponent("git")
+    static func find(_ program: String) -> String? {
+        for folder in searchFolders {
+            let path = (folder as NSString).appendingPathComponent(program)
             if FileManager.default.isExecutableFile(atPath: path) {
                 return path
             }

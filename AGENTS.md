@@ -46,7 +46,7 @@ scripts/
 
 - Decisions ("which status?", "may this prompt send?") go in `AgentCore`.
 - Anything that shows UI or talks to macOS goes in `AgentTerminal`.
-- Group files by feature: `Terminal/`, `Agents/`, `Alerts/`, `Inbox/`, `Queue/`, `SourceControl/`, `Settings/`, `Layouts/`.
+- Group files by feature: `Terminal/`, `Agents/`, `Alerts/`, `Inbox/`, `Queue/`, `SourceControl/`, `Settings/`, `Layouts/`, `Updates/`.
 
 ## No duplicated code
 
@@ -85,7 +85,7 @@ Do not overdo it. Add a protocol only for two real versions, or when a test must
 ## Logs
 
 Use `os.Logger` through one shared `Log` type. Subsystem: `dev.agentterminal.app`.
-Categories: `app`, `terminal`, `hooks`, `status`, `alerts`, `inbox`, `queue`, `settings`, `layouts`.
+Categories: `app`, `terminal`, `hooks`, `status`, `alerts`, `inbox`, `queue`, `settings`, `layouts`, `updates`.
 
 | Level | Use for |
 |---|---|

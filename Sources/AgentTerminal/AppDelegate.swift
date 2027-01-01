@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var requests: RequestController?
     private var inbox: InboxPanel?
     private var store: AgentStore?
+    private var updates: UpdateController?
+    private var updatePopover: UpdatePopover?
     private var pendingChange: StatusChange?
     private var handlingHook = false
 
@@ -69,8 +71,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await AlertPermission.askIfUndecided() }
         }
         claudeConnection.checkAtStart()
+        let updates = UpdateController.live()
+        let updatePopover = UpdatePopover(
+            updates: updates, button: workspace.tabStrip.updateButton,
+            workingAgents: { [weak store] in store?.summaries.filter { $0.status == .working }.count ?? 0 }
+        )
+        self.updates = updates
+        self.updatePopover = updatePopover
+        updates.start()
         guard let inbox else { return }
-        let menuTarget = AppMenuTarget(workspace: workspace, claudeConnection: claudeConnection, inbox: inbox)
+        let menuTarget = AppMenuTarget(
+            workspace: workspace, claudeConnection: claudeConnection, inbox: inbox, updatePopover: updatePopover
+        )
         self.menuTarget = menuTarget
         AppMenu.install(menuTarget: menuTarget)
 
@@ -201,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         alerts?.removeAll()
         hookServer?.stop()
+        updates?.appWillClose()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

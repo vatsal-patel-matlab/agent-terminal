@@ -5,11 +5,16 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
     private let workspace: WorkspaceController
     private let claudeConnection: ClaudeConnection
     private let inbox: InboxPanel
+    private let updatePopover: UpdatePopover
 
-    init(workspace: WorkspaceController, claudeConnection: ClaudeConnection, inbox: InboxPanel) {
+    init(
+        workspace: WorkspaceController, claudeConnection: ClaudeConnection, inbox: InboxPanel,
+        updatePopover: UpdatePopover
+    ) {
         self.workspace = workspace
         self.claudeConnection = claudeConnection
         self.inbox = inbox
+        self.updatePopover = updatePopover
         super.init()
     }
 
@@ -45,6 +50,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation {
     @objc func fillGitPanel(_ sender: Any?) { workspace.toggleGitFill() }
     @objc func toggleGitBar(_ sender: Any?) { workspace.toggleGitBar() }
     @objc func showNotificationSettings(_ sender: Any?) { Task { await AlertPermission.presentFromMenu() } }
+    @objc func checkForUpdates(_ sender: Any?) { updatePopover.checkNow() }
     @objc func connectClaude(_ sender: Any?) { claudeConnection.presentConnect() }
     @objc func disconnectClaude(_ sender: Any?) { claudeConnection.presentDisconnect() }
 }
@@ -62,6 +68,7 @@ enum AppMenu {
         let appMenu = NSMenu()
         appItem.submenu = appMenu
         appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(targetItem(menuTarget, title: "Check for Updates…", action: #selector(AppMenuTarget.checkForUpdates(_:)), key: "", modifiers: []))
         appMenu.addItem(targetItem(menuTarget, title: connectTitle, action: #selector(AppMenuTarget.connectClaude(_:)), key: "", modifiers: []))
         appMenu.addItem(targetItem(menuTarget, title: "Disconnect Claude Code…", action: #selector(AppMenuTarget.disconnectClaude(_:)), key: "", modifiers: []))
         appMenu.addItem(targetItem(menuTarget, title: "Notifications…", action: #selector(AppMenuTarget.showNotificationSettings(_:)), key: "", modifiers: []))

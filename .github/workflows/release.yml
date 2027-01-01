@@ -1,0 +1,51 @@
+name: Release
+
+# Every push to main that passes the tests becomes a new version.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "design/**"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      VERSION: 0.1.${{ github.run_number }}
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: swift --version
+      - name: Test
+        run: |
+          swift test
+          scripts/test-install.sh
+      - name: Build
+        run: UNIVERSAL=1 scripts/build-app.sh
+      - name: Pack
+        run: |
+          cd dist
+          lipo AgentTerminal.app/Contents/MacOS/AgentTerminal -verify_arch x86_64 arm64
+          ditto -c -k --keepParent AgentTerminal.app AgentTerminal.zip
+          shasum -a 256 AgentTerminal.zip > AgentTerminal.zip.sha256
+      - name: Write what is new
+        # The commit titles since the last version are the list that the app shows.
+        run: |
+          last="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
+          git log --no-merges --format='- %s' "${last:+$last..}HEAD" > notes.md
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" dist/AgentTerminal.zip dist/AgentTerminal.zip.sha256 \
+            --target "$GITHUB_SHA" --title "Agent Terminal $VERSION" --notes-file notes.md --latest

@@ -1,17 +1,36 @@
 import AgentCore
 import Foundation
 
-/// Runs one Git process off the main thread, with a time limit and a 10 MB cap.
+/// Runs one Git process off the main thread, with a time limit and a 10 MB cap. The installer of updates runs here too.
 enum GitProcess {
+    /// Git, with settings that count only for this call, or another program with its own variables.
+    enum Program: Sendable {
+        case git(settings: [String])
+        case other(variables: [String: String])
+    }
+
+    static func inBackground(_ work: @escaping @Sendable () -> GitResult) async -> GitResult {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async { continuation.resume(returning: work()) }
+        }
+    }
+
     static func run(
         gitPath: String, arguments: [String], directory: String, reading: Bool,
-        timeout: TimeInterval, pathFolders: [String]
+        timeout: TimeInterval, pathFolders: [String], program: Program = .git(settings: [])
     ) -> GitResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: gitPath)
-        process.arguments = prepared(arguments)
+        var environment = environment(reading: reading, pathFolders: pathFolders)
+        switch program {
+        case .git(let settings):
+            process.arguments = settings + prepared(arguments)
+        case .other(let variables):
+            process.arguments = arguments
+            environment.merge(variables) { _, new in new }
+        }
         process.currentDirectoryURL = URL(fileURLWithPath: directory, isDirectory: true)
-        process.environment = environment(reading: reading, pathFolders: pathFolders)
+        process.environment = environment
         process.standardInput = FileHandle.nullDevice
         let stdout = Pipe()
         let stderr = Pipe()
@@ -22,7 +41,7 @@ enum GitProcess {
         do {
             try process.run()
         } catch {
-            return GitResult(exitCode: 127, stdout: Data(), stderr: "git failed to start", timedOut: false, truncated: false)
+            return GitResult(exitCode: 127, stdout: Data(), stderr: "The program failed to start.", timedOut: false, truncated: false)
         }
         let box = OutputBox()
         let readers = [

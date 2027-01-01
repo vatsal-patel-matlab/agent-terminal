@@ -60,6 +60,7 @@ final class TabStripView: NSView {
     private var agentsSelected = false
     private let agentsButton = NSButton(title: "Agents  ⌘0", target: nil, action: nil)
     private let agentsSeparator = NSView()
+    let updateButton = UpdateButton()
 
     private lazy var newTabButton = StripIconButton(symbol: "plus", label: "New Tab (⌘T)") { [weak self] in
         guard let self else { return }
@@ -95,7 +96,7 @@ final class TabStripView: NSView {
         agentsButton.action = #selector(agentsClicked)
         agentsSeparator.wantsLayer = true
         agentsSeparator.layer?.backgroundColor = Theme.hairline.cgColor
-        [scrollView, newTabButton, splitRightButton, splitDownButton, gapMarker, agentsButton, agentsSeparator]
+        [scrollView, newTabButton, splitRightButton, splitDownButton, gapMarker, agentsButton, agentsSeparator, updateButton]
             .forEach(addSubview)
     }
 
@@ -228,7 +229,9 @@ final class TabStripView: NSView {
     private func layoutTabs() {
         let size = Metrics.itemHeight
         let y = (bounds.height - size) / 2
-        splitDownButton.frame = NSRect(x: bounds.width - Metrics.margin - size, y: y, width: size, height: size)
+        let updateWidth = updateButton.width(height: size)
+        updateButton.frame = NSRect(x: bounds.width - Metrics.margin - updateWidth, y: y, width: updateWidth, height: size)
+        splitDownButton.frame = NSRect(x: updateButton.frame.minX - Metrics.gap - size, y: y, width: size, height: size)
         splitRightButton.frame = splitDownButton.frame.offsetBy(dx: -(size + Metrics.gap), dy: 0)
 
         let newTabSpace = size + Metrics.gap * 3
