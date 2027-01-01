@@ -98,6 +98,7 @@ extension WorkspaceController {
         let staysOnPage = dashboardVisible
         let pane = openTab(in: folder, title: title, command: command, focused: inFront && !staysOnPage)
         startingAgents[pane] = StartingAgent(worktree: worktree)
+        refreshUI()
         if byUser, staysOnPage {
             dashboard?.model.page = .conversation
             dashboard?.select(pane.rawValue.uuidString)
@@ -114,7 +115,11 @@ extension WorkspaceController {
 
     /// Forgets starts that ended without a report, so a later command in that tab is not taken for Claude.
     func dropFailedStarts() {
-        for pane in startingAgents.keys where !isStarting(pane) { startingAgents[pane] = nil }
+        let failed = startingAgents.keys.filter { !isStarting($0) }
+        guard !failed.isEmpty else { return }
+        failed.forEach { startingAgents[$0] = nil }
+        // Their tabs are no longer agents, so the tab bar shows them again.
+        refreshUI()
     }
 
     func isStartingClaude(in path: String) -> Bool {

@@ -131,10 +131,16 @@ final class WorkspaceController: NSObject {
         folders.dropFirst().forEach { newTab(in: $0) }
     }
 
+    /// The Agents page lists these itself, so its tab bar leaves them out.
+    var panesInAgentList: Set<PaneID> {
+        guard dashboardVisible else { return [] }
+        return Set(model.tabs.filter { store.status(of: $0) != .noAgent || isStarting($0) })
+    }
+
     func refreshUI() {
         let visible = model.selectedGroup.paneIDs()
-        tabStrip.reload(groups: model.groups.map { group in
-            group.paneIDs().map { pane in
+        tabStrip.reload(groups: model.shownGroups(hiding: panesInAgentList).map { group in
+            group.map { pane in
                 TabItem(
                     paneID: pane,
                     title: model.title(of: pane),
@@ -219,7 +225,7 @@ final class WorkspaceController: NSObject {
     }
 
     func selectTab(index: Int) {
-        let tabs = model.tabs
+        let tabs = model.shownGroups(hiding: panesInAgentList).flatMap { $0 }
         guard tabs.indices.contains(index) else { return }
         focusPane(tabs[index])
     }
