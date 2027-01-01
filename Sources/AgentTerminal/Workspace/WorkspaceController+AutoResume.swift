@@ -9,8 +9,11 @@ extension WorkspaceController {
     func resumeByItself(_ panes: [PaneID]) {
         let offered = panes.filter(offersResume)
         autoResumes = Set(offered)
-        let deadline = Date().addingTimeInterval(GitLimits.startCommandTimeout)
-        Task { [weak self] in
+        guard !offered.isEmpty else { return }
+        Task { [weak self, accounts] in
+            // The user's own command for an account is known only after the search.
+            await accounts.refresh()
+            let deadline = Date().addingTimeInterval(GitLimits.startCommandTimeout)
             for pane in offered where await self?.resumeWhenReady(pane, deadline: deadline) == true {
                 try? await Task.sleep(for: .seconds(Self.autoResumeGap))
             }
