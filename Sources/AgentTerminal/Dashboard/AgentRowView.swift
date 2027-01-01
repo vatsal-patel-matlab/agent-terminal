@@ -20,6 +20,7 @@ struct AgentRowView: View {
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(Color(Theme.text))
                         Spacer(minLength: 0)
+                        if let context = row.context { ContextLabel(context: context).font(.system(size: 11)) }
                         Text(row.timeText)
                             .font(.system(size: 11).monospacedDigit())
                             .foregroundStyle(Color(Theme.mutedText))
@@ -83,6 +84,7 @@ struct AgentRowView: View {
     private var spoken: String {
         var parts = [row.mark.word, row.name, row.project, row.nowLine]
         if let wait = row.waitLine { parts.append(wait) }
+        if let context = row.context { parts.append(context.spoken) }
         if !row.timeText.isEmpty { parts.append(row.timeText) }
         return parts.joined(separator: ", ")
     }

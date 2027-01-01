@@ -43,6 +43,10 @@ struct DeskHeader: View {
                     .foregroundStyle(Color(Theme.text))
                 HStack(spacing: 0) {
                     Text(detail.mark.word).foregroundStyle(Color(detail.mark.color))
+                    if let context = detail.context {
+                        Text("  ·  ").foregroundStyle(Color(Theme.mutedText))
+                        ContextLabel(context: context)
+                    }
                     Text("  ·  \(detail.meta)").foregroundStyle(Color(Theme.mutedText))
                 }
                 .font(.system(size: 12))

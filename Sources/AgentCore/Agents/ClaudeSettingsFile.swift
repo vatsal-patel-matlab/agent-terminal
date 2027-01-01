@@ -7,6 +7,8 @@ public struct ClaudeSettingsPreparation: Equatable, Sendable {
     public let state: ClaudeHooks.State
     public let resolvedURL: URL
     public let fileExisted: Bool
+    /// The status line before the change.
+    public let statusLine: ClaudeStatusLine.Kind
 
     public var writes: Bool { originalBytes != newBytes }
 }
@@ -51,8 +53,10 @@ public struct ClaudeSettingsFile {
         let originalText = String(data: originalBytes, encoding: .utf8) ?? ""
         let newText: String
         let state: ClaudeHooks.State
+        let statusLine: ClaudeStatusLine.Kind
         do {
             state = try ClaudeHooks.state(of: originalText)
+            statusLine = try ClaudeHooks.statusReport(of: originalText).kind
             if connecting {
                 newText = try ClaudeHooks.applyingConnection(to: originalText)
             } else {
@@ -75,7 +79,8 @@ public struct ClaudeSettingsFile {
             backupFileName: backupName,
             state: state,
             resolvedURL: resolved,
-            fileExisted: existed
+            fileExisted: existed,
+            statusLine: statusLine
         )
     }
 
@@ -131,24 +136,32 @@ public struct ClaudeSettingsFile {
     }
 
     private func ensureOtherKeysUnchanged(original: Data, new: Data) throws {
-        let oldObject = try JSONSerialization.jsonObject(with: original)
-        let newObject = try JSONSerialization.jsonObject(with: new)
-        guard let oldDict = oldObject as? [String: Any], let newDict = newObject as? [String: Any] else {
-            throw ClaudeSettingsError.notAnObject
-        }
-        let oldKeys = Set(oldDict.keys).subtracting(["hooks"])
-        let newKeys = Set(newDict.keys).subtracting(["hooks"])
-        guard oldKeys == newKeys else {
+        let oldDict = try dictionary(original), newDict = try dictionary(new)
+        let ours: Set = ["hooks", Self.statusLineKey]
+        let oldKeys = Set(oldDict.keys).subtracting(ours)
+        let isSafe = try oldKeys == Set(newDict.keys).subtracting(ours)
+            && oldKeys.allSatisfy { jsonEqual(oldDict[$0], newDict[$0]) }
+            && jsonEqual(usersStatusLine(in: original), usersStatusLine(in: new))
+        guard isSafe else {
             Log.settings.error("settings write blocked: top-level keys changed")
             throw ClaudeSettingsError.otherKeysChanged
         }
-        for key in oldKeys {
-            if !jsonEqual(oldDict[key], newDict[key]) {
-                Log.settings.error("settings write blocked: top-level keys changed")
-                throw ClaudeSettingsError.otherKeysChanged
-            }
-        }
     }
+
+    /// What Disconnect would leave, so a status line that could not be put back is never written.
+    private func usersStatusLine(in bytes: Data) throws -> Any? {
+        let text = try ClaudeHooks.removingConnection(from: String(decoding: bytes, as: UTF8.self))
+        return try dictionary(Data(text.utf8))[Self.statusLineKey]
+    }
+
+    private func dictionary(_ bytes: Data) throws -> [String: Any] {
+        guard let object = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
+            throw ClaudeSettingsError.notAnObject
+        }
+        return object
+    }
+
+    private static let statusLineKey = "statusLine"
 
     private func jsonEqual(_ left: Any?, _ right: Any?) -> Bool {
         switch (left, right) {

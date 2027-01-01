@@ -171,6 +171,7 @@ final class DashboardController {
                 rows: section.rows.map { row in viewRow(row, selected: row.id == selectedID) }
             )
         }
+        model.limits = workspace.accountLimits()
         fillDetail()
         model.objectWillChange.send()
         if followedPane != workspace.gitPane {

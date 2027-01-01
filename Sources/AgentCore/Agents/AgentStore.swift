@@ -50,6 +50,11 @@ public final class AgentStore {
         agents[pane]?.status ?? .noAgent
     }
 
+    /// The Claude session that runs in the pane now.
+    public func session(of pane: PaneID) -> String? {
+        agents[pane]?.ownerSession
+    }
+
     /// When the pane came into its status.
     public func statusSince(of pane: PaneID) -> Date? {
         since[pane]

@@ -5,6 +5,7 @@ public struct HookRequestReader {
         case needMore
         case complete(paneID: String, body: Data, canAnswer: Bool)
         case browser(paneID: String, body: Data)
+        case status(paneID: String, body: Data)
         case bad(status: Int)
     }
 
@@ -46,8 +47,9 @@ public struct HookRequestReader {
         guard parts.count >= 2 else {
             return .bad(status: 400)
         }
-        let isBrowser = parts[1] == AgentTerminalHook.browserPath
-        guard parts[0] == "POST", isBrowser || parts[1] == AgentTerminalHook.requestPath else {
+        let path = parts[1]
+        let paths = [AgentTerminalHook.requestPath, AgentTerminalHook.browserPath, ClaudeStatusLine.requestPath]
+        guard parts[0] == "POST", paths.contains(path) else {
             return .bad(status: 400)
         }
 
@@ -95,8 +97,11 @@ public struct HookRequestReader {
         }
         let bodyEnd = buffer.index(bodyStart, offsetBy: length)
         let body = Data(buffer[bodyStart..<bodyEnd])
-        if isBrowser { return .browser(paneID: paneID, body: body) }
-        return .complete(paneID: paneID, body: body, canAnswer: canAnswer)
+        switch path {
+        case AgentTerminalHook.browserPath: return .browser(paneID: paneID, body: body)
+        case ClaudeStatusLine.requestPath: return .status(paneID: paneID, body: body)
+        default: return .complete(paneID: paneID, body: body, canAnswer: canAnswer)
+        }
     }
 
     private func parseLength(_ value: String) -> Int? {

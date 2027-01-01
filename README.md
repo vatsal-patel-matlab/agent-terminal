@@ -45,6 +45,17 @@ The app has a browser of its own. It is off, so you can go on with your normal o
 
 If you update from an older version, choose **Agent Terminal > Update Claude Connection…** once before you let Claude use it, and restart open Claude sessions.
 
+## Context and limits
+
+The app shows how full the context of each agent is, in the Git bar under its terminal and on the Agents page. Under the list of agents it also shows how much of the 5-hour and 7-day limits each Claude account has used, and when they reset. A warning sign appears from 80% of the context and 90% of a limit. Limits appear only for a Claude subscription, after the first answer.
+
+Claude tells these numbers only to its status line, so **Connect Claude Code…** also changes `statusLine` in your Claude settings:
+
+- **You have a status line:** it goes on as before. Our command runs around it and gives the app a copy of its input.
+- **You have none:** you get one that shows how full the context is, only inside this app.
+
+**Disconnect Claude Code…** puts your own status line back. If you update from an older version, choose **Agent Terminal > Update Claude Connection…** once.
+
 ## Update
 
 When there is a new version, the button at the top right says **Update**. Click it to see what is new, then choose **Restart and Update** or **Update When I Quit**. The app never restarts by itself. When the app is closed, `agent-terminal update` does the same.

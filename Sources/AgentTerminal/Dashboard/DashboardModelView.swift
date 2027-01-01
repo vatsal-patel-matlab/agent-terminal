@@ -64,6 +64,7 @@ struct DashboardRow: Equatable, Identifiable {
     var selected: Bool
     /// Its last turn ended by itself and nothing runs now, also after the user looked at it.
     var isFinished: Bool
+    var context: ContextUsage?
 
     /// A finished agent and a task have nothing that moves.
     var showsPulse: Bool {
@@ -97,6 +98,7 @@ struct DashboardDetail: Equatable {
     var mark: DashboardMark
     var meta: String
     var folder: String
+    var context: ContextUsage?
     var request: HeldRequest?
     var healthNote: String?
     var controls: DashboardControls
@@ -154,6 +156,7 @@ final class DashboardModelView: ObservableObject {
     @Published var sections: [DashboardSection] = []
     @Published var summary = DashboardSummary(needsYouCount: 0, working: 0, waiting: 0, finished: 0)
     @Published var detail: DashboardDetail?
+    @Published var limits: [AccountLimitsRow] = []
     @Published var empty = true
     @Published var continueBanner = false
     @Published var continueCount = 0
