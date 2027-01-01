@@ -71,11 +71,7 @@ extension WorkspaceController {
     }
 
     func directoryForNewPane() -> String {
-        focusedSession()?.currentWorkingDirectory() ?? homeDirectory
-    }
-
-    func focusedSession() -> TerminalPaneSession? {
-        sessions[model.focusedPane]
+        sessions[shellPane]?.currentWorkingDirectory() ?? homeDirectory
     }
 
     /// The terminal that has the keyboard, in its tab or on the Agents page.

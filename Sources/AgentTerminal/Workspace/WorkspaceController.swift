@@ -6,6 +6,8 @@ import AppKit
 final class WorkspaceController: NSObject {
     var model = WorkspaceModel()
     var sessions: [PaneID: TerminalPaneSession] = [:]
+    /// Panes that show web pages. A pane is either here or in `sessions`.
+    var browsers: [PaneID: BrowserPane] = [:]
     private var keyboardPane: PaneID?
     /// Called with the panes the user can see now.
     var onLookedAt: (([PaneID]) -> Void)?
@@ -151,7 +153,7 @@ final class WorkspaceController: NSObject {
         if dashboardVisible { keyboardPane = nil }
         if !dashboardVisible, rebuilt || keyboardPane != model.focusedPane {
             keyboardPane = model.focusedPane
-            focusedSession()?.focus()
+            focusPaneContent()
         }
     }
 
@@ -208,8 +210,9 @@ final class WorkspaceController: NSObject {
 
     func removePane(_ pane: PaneID) {
         endSession(pane)
+        closeBrowser(pane)
         model.close(pane)
-        if sessions[model.focusedPane] == nil {
+        if !hasContent(model.focusedPane) {
             startSession(model.focusedPane, directory: homeDirectory)
         }
         refreshAfterUserFocus()
@@ -230,7 +233,7 @@ final class WorkspaceController: NSObject {
     func toggleDashboard() {
         if dashboardVisible {
             dashboardVisible = false
-            if let pane = dashboardReturnPane, sessions[pane] != nil {
+            if let pane = dashboardReturnPane, hasContent(pane) {
                 model.focus(pane)
             }
             dashboardReturnPane = nil
@@ -256,7 +259,7 @@ final class WorkspaceController: NSObject {
 
     /// For clicks from outside the window. The pane may be closed by now.
     func openPane(_ pane: PaneID) {
-        guard sessions[pane] != nil else {
+        guard hasContent(pane) else {
             Log.app.debug("open pane ignored pane=\(pane, privacy: .public) reason=not open")
             return
         }

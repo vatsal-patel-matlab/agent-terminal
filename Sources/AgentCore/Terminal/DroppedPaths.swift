@@ -21,7 +21,7 @@ public enum DroppedPaths {
         }
     }
 
-    private static func escaped(_ path: String) -> String {
+    static func escaped(_ path: String) -> String {
         var result = String.UnicodeScalarView()
         for scalar in path.unicodeScalars {
             if scalar.isASCII, !safe.contains(scalar) {

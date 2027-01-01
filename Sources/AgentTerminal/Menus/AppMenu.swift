@@ -61,6 +61,7 @@ final class AppMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     @objc func closeTab(_ sender: Any?) { workspace.closeFocusedTab() }
     @objc func splitRight(_ sender: Any?) { workspace.splitRight() }
     @objc func splitDown(_ sender: Any?) { workspace.splitDown() }
+    @objc func newBrowser(_ sender: Any?) { workspace.newBrowser() }
     @objc func focusLeft(_ sender: Any?) { workspace.moveFocus(direction: .left) }
     @objc func focusRight(_ sender: Any?) { workspace.moveFocus(direction: .right) }
     @objc func focusUp(_ sender: Any?) { workspace.moveFocus(direction: .up) }
@@ -130,6 +131,7 @@ enum AppMenu {
         menu.addItem(NSMenuItem.separator())
         menu.addItem(targetItem(menuTarget, title: "Split Right", action: #selector(AppMenuTarget.splitRight(_:)), key: "d"))
         menu.addItem(targetItem(menuTarget, title: "Split Down", action: #selector(AppMenuTarget.splitDown(_:)), key: "D", modifiers: [.command, .shift]))
+        menu.addItem(targetItem(menuTarget, title: "New Browser", action: #selector(AppMenuTarget.newBrowser(_:)), key: "B", modifiers: [.command, .shift]))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(arrowItem(menuTarget, title: "Focus Pane Left", action: #selector(AppMenuTarget.focusLeft(_:)), arrow: .left))
         menu.addItem(arrowItem(menuTarget, title: "Focus Pane Right", action: #selector(AppMenuTarget.focusRight(_:)), arrow: .right))

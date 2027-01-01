@@ -19,8 +19,8 @@ extension WorkspaceController {
 
     private func presentNewTask(on window: NSWindow, editing: AgentTask?) async {
         let projects = await newTaskProjects(including: editing?.projectFolder)
-        let focused = gitMonitor?.snapshot(for: model.focusedPane)?.mainPath
-            ?? folder(of: model.focusedPane)
+        let focused = gitMonitor?.snapshot(for: shellPane)?.mainPath
+            ?? folder(of: shellPane)
         let selected = projects.first { $0.id == editing?.projectFolder ?? focused }?.id ?? projects.first?.id ?? focused
         let wait = waitOptions(in: selected, for: editing?.id)
         let lastGoal = UserDefaults.standard.string(forKey: lastGoalKey(selected))
@@ -109,7 +109,7 @@ extension WorkspaceController {
     }
 
     private func startNewTask(_ draft: NewTaskDraft, editing: UUID?) {
-        let project = draft.projectPath.isEmpty ? (gitMonitor?.snapshot(for: model.focusedPane)?.mainPath ?? "") : draft.projectPath
+        let project = draft.projectPath.isEmpty ? (gitMonitor?.snapshot(for: shellPane)?.mainPath ?? "") : draft.projectPath
         if draft.usesWorktree {
             guard WorktreeName.isAllowed(draft.name) else { return }
         }

@@ -29,7 +29,7 @@ extension WorkspaceController: GitPaneSource {
             Task { await self.review.checkForChanges() }
         }
         sessions.keys.forEach(monitor.paneOpened)
-        monitor.paneFocused(model.focusedPane)
+        monitor.paneFocused(shellPane)
     }
 
     func gitHook(pane: PaneID, event: HookEvent) {
@@ -128,7 +128,7 @@ extension WorkspaceController: GitPaneSource {
         gitPanelFillsWindow = false
         layoutGitPanel()
         if !dashboardVisible {
-            focusedSession()?.focus()
+            focusPaneContent()
         }
     }
 
@@ -148,19 +148,19 @@ extension WorkspaceController: GitPaneSource {
     }
 
     func reviewWorktree(_ path: String) {
-        if let worktree = gitMonitor?.snapshot(for: model.focusedPane)?.worktreePath {
-            reviewSource = (model.focusedPane, worktree)
+        if let worktree = gitMonitor?.snapshot(for: shellPane)?.worktreePath {
+            reviewSource = (shellPane, worktree)
         }
         review.show(path)
         showGitPanel(page: .review)
     }
 
     private func followFocusedPane(_ monitor: RepositoryMonitor) {
-        guard let worktree = monitor.snapshot(for: model.focusedPane)?.worktreePath,
-              reviewSource?.pane != model.focusedPane || reviewSource?.worktree != worktree,
+        guard let worktree = monitor.snapshot(for: shellPane)?.worktreePath,
+              reviewSource?.pane != shellPane || reviewSource?.worktree != worktree,
               !review.panel.isCommenting
         else { return }
-        reviewSource = (model.focusedPane, worktree)
+        reviewSource = (shellPane, worktree)
         review.show(worktree)
     }
 

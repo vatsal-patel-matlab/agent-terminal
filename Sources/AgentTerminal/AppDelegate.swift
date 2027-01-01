@@ -174,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 workspace?.gitHook(pane: pane, event: event)
                 workspace?.rememberLastMessage(pane: pane, event: event)
                 workspace?.handleDashboardHook(pane: pane, event: event)
+                workspace?.introduceBrowser(to: event, reply: reply)
             }
             self?.handlingHook = false
             if let change = self?.pendingChange {
@@ -185,6 +186,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else if let pane = PaneID(uuidString: paneID), let store, requests?.oldest(in: pane) != nil {
                 alerts?.showNext(in: pane, status: store.status(of: pane), text: nil)
             }
+        }
+        hookServer.onBrowserRequest = { [weak workspace] paneID, body, reply in
+            workspace?.handleBrowserRequest(paneIDText: paneID, body: body, reply: reply)
         }
         self.requests = requests
         self.inbox = inbox

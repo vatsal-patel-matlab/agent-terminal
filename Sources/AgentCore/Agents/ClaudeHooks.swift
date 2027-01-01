@@ -19,25 +19,27 @@ public enum ClaudeHooks {
         public let matcher: String?
         /// This hook may wait for the user and passes the answer on to Claude.
         var canAnswer = false
+        /// Claude reads what the app replies, as facts about this terminal. It cannot decide anything.
+        var givesContext = false
 
-        public var command: String { ClaudeHooks.command(canAnswer: canAnswer) }
+        public var command: String { ClaudeHooks.command(canAnswer: canAnswer, givesContext: givesContext) }
         /// Longer than curl waits, so curl always ends first and Claude sees no error.
         var timeout: Int { canAnswer ? 600 : 5 }
     }
 
     /// Without the app, or after any error, it prints nothing. Claude then goes on as usual.
-    static func command(canAnswer: Bool) -> String {
+    static func command(canAnswer: Bool, givesContext: Bool = false) -> String {
         let socket = "\"$\(AgentTerminalHook.socketEnvironmentKey)\""
         let limits = canAnswer
             ? "--fail --connect-timeout 2 --max-time 590 -H \"\(AgentTerminalHook.canAnswerHeader): 1\""
-            : "-o /dev/null --max-time 2"
+            : "\(givesContext ? "--fail" : "-o /dev/null") --max-time 2"
         return "[ -S \(socket) ] && /usr/bin/curl -q -s --noproxy '*' \(limits) --unix-socket \(socket)"
             + " -H \"\(AgentTerminalHook.paneHeader): $\(AgentTerminalHook.paneEnvironmentKey)\" -H \"Expect:\""
             + " --data-binary @- http://localhost\(AgentTerminalHook.requestPath) 2>/dev/null || true"
     }
 
     public static let entries: [Entry] = [
-        Entry(event: "SessionStart", matcher: nil),
+        Entry(event: "SessionStart", matcher: nil, givesContext: true),
         Entry(event: "UserPromptSubmit", matcher: nil),
         Entry(event: "PreToolUse", matcher: ToolName.question, canAnswer: true),
         /// Every tool except the question. The short command cannot answer, so it can never allow or deny.

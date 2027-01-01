@@ -17,7 +17,7 @@ struct StartingAgent {
 extension WorkspaceController {
     /// What Git questions are about: the tab in front, or the choice on the Agents page.
     var gitPane: PaneID {
-        dashboardVisible ? dashboard?.gitPane ?? model.focusedPane : model.focusedPane
+        dashboardVisible ? dashboard?.gitPane ?? shellPane : shellPane
     }
 
     func refreshGit() {

@@ -19,6 +19,7 @@ agent-terminal [FOLDER]    Open the app. With a folder, open a new tab there.
 agent-terminal update      Install the newest version. Quit the app first.
 agent-terminal whats-new   Show what is new in each version.
 agent-terminal version     Show the installed version.
+agent-terminal browser     Use the browser beside this terminal. Run it alone to see its commands.
 agent-terminal help        Show this text.
 TEXT
 }
@@ -61,11 +62,23 @@ update() {
   AGENT_TERMINAL_FOLDER="$(dirname "$APP")" /bin/bash "$RESOURCES/install.sh"
 }
 
+# The app does the work. Only terminals inside the app know the socket.
+browser() {
+  [[ -S "${AGENT_TERMINAL_SOCK:-}" && -n "${AGENT_TERMINAL_PANE:-}" ]] || fail "the browser works only in a terminal of a running Agent Terminal."
+  local reply
+  reply="$(printf '%s\0' "${@:-help}" | /usr/bin/curl -q -sS --fail --noproxy '*' --connect-timeout 2 --max-time 60 \
+    --unix-socket "$AGENT_TERMINAL_SOCK" -H "X-Agent-Tab: $AGENT_TERMINAL_PANE" -H "Expect:" \
+    --data-binary @- http://localhost/agent-terminal-browser)" || fail "the browser did not answer."
+  [[ "$reply" == ok$'\n'* ]] || fail "${reply#error$'\n'}"
+  printf '%s\n' "${reply#ok$'\n'}"
+}
+
 case "${1:-}" in
   "") /usr/bin/open "$APP" ;;
   update) update ;;
   whats-new) whats_new ;;
   version | --version | -v) current ;;
+  browser) shift; browser "$@" ;;
   help | --help | -h) usage ;;
   *)
     [[ -d "$1" ]] || { usage >&2; fail "no such folder or command: $1"; }

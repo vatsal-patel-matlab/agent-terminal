@@ -3,6 +3,8 @@ import Foundation
 public enum AgentTerminalHook {
     public static let marker = "agent-terminal-hook"
     public static let requestPath = "/\(marker)"
+    /// Commands for the browser use the same private socket.
+    public static let browserPath = "/agent-terminal-browser"
     public static let paneHeader = "X-Agent-Tab"
     /// Sent only by a hook that passes our reply on to Claude.
     public static let canAnswerHeader = "X-Agent-Can-Answer"

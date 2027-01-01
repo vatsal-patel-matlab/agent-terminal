@@ -22,6 +22,7 @@ The installer also adds `agent-terminal`:
 | `agent-terminal FOLDER` | Opens a new tab in that folder, such as `agent-terminal .` |
 | `agent-terminal update` | Installs the newest version (quit the app first) |
 | `agent-terminal whats-new` | Lists what is new in each version |
+| `agent-terminal browser` | Uses the browser beside this terminal, and lists its commands |
 | `agent-terminal version` | Shows the installed version |
 
 ## Several Claude accounts
@@ -34,6 +35,14 @@ alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'
 
 - **Connect:** choose **Agent Terminal > Connect Claude Code…** and tick the accounts. Each has its own settings file and its own backup.
 - **Choose:** **Shell > Open Claude Account**, or the account menu in **New Agent Task**. The app remembers your last choice, and **⇧⌘C** opens it in a new tab.
+
+## Browser
+
+Press **⇧⌘B** or the globe button to open web pages beside your terminal. Type an address such as `localhost:3000`, or words to search for.
+
+Claude can use a browser too, to test the pages it builds: open, read, click, fill in, take screenshots and see console errors. Ask for it, such as "test this in the browser". Its browser opens beside its terminal, starts without your logins, and Claude cannot use yours.
+
+After you update from an older version, choose **Agent Terminal > Update Claude Connection…** once and restart open Claude sessions, so Claude knows about the browser. To see the commands, run `agent-terminal browser` in a terminal of the app.
 
 ## Update
 

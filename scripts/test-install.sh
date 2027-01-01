@@ -62,5 +62,6 @@ expect "no second update" "$(agent-terminal update)" "You have the newest versio
 echo '{"message":"rate limit"}' > "$WORK/list.json"
 refuses "broken answer" agent-terminal update
 refuses "unknown word" agent-terminal nonsense
+refuses "the browser needs the app" env -u AGENT_TERMINAL_SOCK agent-terminal browser read
 rm "$AGENT_TERMINAL_BIN/agent-terminal"; echo mine > "$AGENT_TERMINAL_BIN/agent-terminal"
 "$INSTALL" >/dev/null; expect "another program with this name stays" "$(cat "$AGENT_TERMINAL_BIN/agent-terminal")" mine
