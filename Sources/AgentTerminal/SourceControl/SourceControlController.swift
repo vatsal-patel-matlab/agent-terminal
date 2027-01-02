@@ -8,6 +8,7 @@ final class SourceControlController {
         var text: String
         var detail: String
         var button: String
+        var destroys = false
     }
 
     let model = SourceControlModel()
@@ -110,7 +111,7 @@ final class SourceControlController {
         let what = files.count == 1 ? "in \(VisibleText.show(first.name))" : "in \(files.count) files"
         var detail = files.count == 1 ? "The file as it is now goes to the Trash." : "The files as they are now go to the Trash."
         if files.contains(where: { staged.contains($0.path) }) { detail += " What you staged stays." }
-        let question = Question(text: "Discard the changes \(what)?", detail: detail, button: "Discard")
+        let question = Question(text: "Discard the changes \(what)?", detail: detail, button: "Discard", destroys: true)
         guard await confirm(question) else { return }
         let maker = maker
         await run("Discarding…") { folder in

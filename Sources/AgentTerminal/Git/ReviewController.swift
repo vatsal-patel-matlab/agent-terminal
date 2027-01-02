@@ -1,5 +1,5 @@
 import AgentCore
-import Foundation
+import AppKit
 
 /// The review page: which worktree it shows, its diff, and the comments of every worktree.
 @MainActor
@@ -16,10 +16,17 @@ final class ReviewController {
     /// True when Claude or its queue took the message.
     var deliver: (String, PaneID) -> Bool = { _, _ in false }
     var onProblem: (String) -> Void = { _ in }
+    /// Asked before comments are thrown away.
+    var confirm: (SourceControlController.Question) async -> Bool = { _ in false }
+    /// How long "Sent" stays in the bar.
+    var noticeTime: () async -> Void = { try? await Task.sleep(for: .seconds(4)) }
 
     private(set) var worktree: String?
     private(set) var shown = DiffLoad()
     private(set) var comments: [String: [ReviewComment]] = [:]
+    /// Half written comments of the worktrees that are not shown.
+    private var parked: [String: ReviewPanelView.OpenComment] = [:]
+    private var noticeNumber = 0
     private var scope = ReviewScope.notCommitted { didSet { source.model.selected = scope } }
     private var loadNumber = 0
     private let loader: DiffLoader
@@ -42,7 +49,9 @@ final class ReviewController {
             self?.reload(keepPlace: false)
         }
         panel.onReload = { [weak self] in self?.reload(keepPlace: true) }
-        panel.onClear = { [weak self] in self?.clearComments() }
+        panel.onClear = { [weak self] in Task { await self?.clearComments() } }
+        panel.onDraftChange = { [weak self] in self?.refreshHeader() }
+        confirm = { [weak panel] question in await Self.ask(question, over: panel?.window) }
         panel.onSend = { [weak self] in Task { await self?.sendComments() } }
         panel.onAddComment = { [weak self] draft, text in self?.addComment(draft, text: text) }
     }
@@ -51,9 +60,13 @@ final class ReviewController {
 
     func show(_ path: String) {
         guard path != worktree else { return refreshHeader() }
+        // A comment belongs to the lines of one worktree, so it waits there.
+        if let worktree { parked[worktree] = panel.openComment }
         worktree = path
         shown = DiffLoad()
         panel.cancelComment()
+        panel.showSent(nil)
+        if let waiting = parked.removeValue(forKey: path) { panel.reopen(waiting) }
         panel.diff.show(shown, notes: [:], keepPlace: false)
         source.show(path)
         scope = .notCommitted
@@ -133,11 +146,13 @@ final class ReviewController {
         let count = comments[worktree]?.count ?? 0
         let name = shown.branch.map { GitBarText.displayBranch($0) } ?? (worktree as NSString).lastPathComponent
         let target = shown.target.map { $0 == shown.branch ? "" : " → \($0)" } ?? ""
+        let hint = agents.isEmpty ? "Start Claude here to send comments"
+            : panel.hasOpenText ? "Add or cancel the open comment first" : nil
         panel.update(
             title: name + target, scope: scope, load: shown, commentCount: count,
             sendTitle: agents.count == 1 && statusOf(agents[0]).isMidTurn ? "Add to queue" : "Send to Claude",
-            sendEnabled: count > 0 && !agents.isEmpty,
-            sendHint: agents.isEmpty ? "Start Claude here to send comments" : nil
+            sendEnabled: count > 0 && hint == nil,
+            sendHint: hint
         )
     }
 
@@ -151,23 +166,62 @@ final class ReviewController {
     }
 
     func sendComments() async {
-        guard let worktree, let list = comments[worktree], !list.isEmpty else { return }
+        guard let worktree, let list = comments[worktree], !list.isEmpty, !panel.hasOpenText else { return }
+        let sent = Set(list.map(\.id))
         let message = await Self.message(for: list, in: worktree)
         if ReviewComments.tooLong(message) {
             onProblem("Send fewer comments at once")
             return
         }
+        // Cleared or sent while the files were read.
+        guard sent.isSubset(of: (comments[worktree] ?? []).map(\.id)) else { return }
         let agents = agentsIn(worktree)
-        guard let pane = agents.count > 1 ? choosePane(agents) : agents.first, deliver(message, pane) else { return }
-        let sent = Set(list.map(\.id))
-        comments[worktree]?.removeAll { sent.contains($0.id) }
+        guard let pane = agents.count > 1 ? choosePane(agents) : agents.first else { return }
+        // Asked first: taking the message changes the status.
+        let isQueued = statusOf(pane).isMidTurn
+        guard deliver(message, pane) else { return }
+        remove(sent, from: worktree)
+        sayItWasSent(isQueued ? "Added to the queue" : "Sent to Claude", in: worktree)
+    }
+
+    func clearComments() async {
+        guard let worktree, let list = comments[worktree], !list.isEmpty else { return }
+        let what = list.count == 1 ? "1 comment" : "\(list.count) comments"
+        let question = SourceControlController.Question(
+            text: "Clear \(what)?", detail: "Nothing is sent to Claude. This cannot be undone.", button: "Clear", destroys: true
+        )
+        let isYes = await confirm(question)
+        // A closed sheet can leave the keyboard nowhere.
+        if !panel.isCommenting { panel.diff.focus() }
+        // Only what was counted in the question, also when another worktree is shown by now.
+        if isYes { remove(Set(list.map(\.id)), from: worktree) }
+    }
+
+    private func remove(_ ids: Set<ReviewComment.ID>, from worktree: String) {
+        comments[worktree]?.removeAll { ids.contains($0.id) }
         refreshHeader()
     }
 
-    private func clearComments() {
-        guard let worktree else { return }
-        comments[worktree] = nil
-        refreshHeader()
+    private func sayItWasSent(_ words: String, in sentIn: String) {
+        NSAccessibility.post(element: panel, notification: .announcementRequested, userInfo: [
+            .announcement: words, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+        guard sentIn == worktree else { return }
+        panel.showSent(words)
+        noticeNumber += 1
+        let number = noticeNumber
+        Task {
+            await noticeTime()
+            if number == noticeNumber { panel.showSent(nil) }
+        }
+    }
+
+    private static func ask(_ question: SourceControlController.Question, over window: NSWindow?) async -> Bool {
+        guard let window else { return false }
+        let alert = CloseConfirmation.question(
+            question.text, detail: question.detail, button: question.button, destroys: question.destroys
+        )
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 
     private func notes(for worktree: String) -> [String: String] {

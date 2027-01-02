@@ -60,6 +60,8 @@ struct InboxView: View {
     private func rowView(_ row: InboxRow) -> some View {
         let isSelected = model.selected == row
         let look = look(of: row)
+        // Muted words are hard to read on the fill of the chosen row.
+        let quiet = Color(isSelected ? Theme.codeText : Theme.mutedText)
         return Button {
             actions.select(row)
         } label: {
@@ -69,18 +71,17 @@ struct InboxView: View {
                     HStack(spacing: 8) {
                         Text(title(of: row)).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(Theme.text)).lineLimit(1)
                         Spacer(minLength: 0)
-                        Text(wait(of: row)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Color(Theme.mutedText))
+                        Text(wait(of: row)).font(.system(size: 11).monospacedDigit()).foregroundStyle(quiet)
                     }
                     Text(summary(of: row))
                         .font(.system(size: 12))
-                        .foregroundStyle(Color(Theme.mutedText))
+                        .foregroundStyle(quiet)
                         .lineLimit(2)
                 }
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(isSelected ? Theme.selectedTab : .clear), in: RoundedRectangle(cornerRadius: Theme.cardRadius))
-            .contentShape(Rectangle())
+            .hoverFace(radius: Theme.cardRadius, selected: isSelected ? Theme.selectedTab : nil)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(title(of: row)), \(summary(of: row)), \(wait(of: row))")
@@ -145,7 +146,6 @@ struct InboxView: View {
 
     private func wait(of row: InboxRow) -> String {
         guard case .held(let id) = row, let arrived = held(id)?.arrivedAt else { return "" }
-        let seconds = max(0, Int(model.now.timeIntervalSince(arrived)))
-        return seconds < 60 ? "\(seconds)s" : "\(seconds / 60)m"
+        return ElapsedText.short(model.now.timeIntervalSince(arrived))
     }
 }

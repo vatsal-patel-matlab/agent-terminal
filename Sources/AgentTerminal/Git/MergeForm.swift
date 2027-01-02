@@ -88,11 +88,14 @@ struct MergeForm: View {
             Spacer()
             Button("See changes", action: onReview)
                 .buttonStyle(DashboardButtonStyle(kind: .filled))
-            Button("\(MergeRule.buttonTitle(testsPassed: model.testsPassed))  ⌘↩") { onMerge(model.removeWorktree) }
+            Button { onMerge(model.removeWorktree) } label: {
+                ButtonFace(title: MergeRule.buttonTitle(testsPassed: model.testsPassed), shortcut: "⌘↩")
+            }
                 .buttonStyle(DashboardButtonStyle(kind: .accent))
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!model.canMerge)
-                .accessibilityLabel(MergeRule.buttonTitle(testsPassed: model.testsPassed))
+                .help(model.canMerge ? "" : verdict.text)
+                .accessibilityHint(model.canMerge ? "" : verdict.text)
         }
     }
 }

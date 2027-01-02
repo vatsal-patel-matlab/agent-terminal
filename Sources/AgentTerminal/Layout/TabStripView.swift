@@ -193,6 +193,12 @@ final class TabStripView: NSView, Themed {
         }
     }
 
+    func beginRename(_ paneID: PaneID) {
+        guard let button = tabButtons.first(where: { $0.paneID == paneID }) else { return }
+        tabContainer.scrollToVisible(button.frame)
+        button.beginRename()
+    }
+
     private func reloadOutlines(groupSizes: [Int]) {
         groupOutlines.forEach { $0.view.removeFromSuperview() }
         groupOutlines = []

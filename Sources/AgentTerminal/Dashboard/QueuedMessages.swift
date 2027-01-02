@@ -23,17 +23,17 @@ struct QueuedMessages: View {
             ForEach(Array(detail.queue.enumerated()), id: \.element.id) { index, message in
                 HStack(spacing: 10) {
                     Text("\(index + 1)").monospacedDigit().foregroundStyle(Color(Theme.mutedText)).accessibilityHidden(true)
-                    Text(message.text).foregroundStyle(Color(Theme.text)).lineLimit(1)
+                    Text(message.text).foregroundStyle(Color(Theme.text)).lineLimit(1).help(message.text)
                     Spacer(minLength: 0)
                     if message.isSending {
                         Text("Sending").foregroundStyle(Color(Theme.mutedText))
                     } else {
                         Button { actions.removeMessage(message.id) } label: {
-                            Image(systemName: "xmark").font(.system(size: 10)).frame(width: 24, height: 24)
-                                .contentShape(Rectangle())
+                            Image(systemName: "xmark").font(.system(size: 10)).frame(width: 24, height: 24).hoverFace()
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(Color(Theme.mutedText))
+                        .help("Remove from the queue")
                         .accessibilityLabel("Remove: \(message.text)")
                     }
                 }

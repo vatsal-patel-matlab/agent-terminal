@@ -21,6 +21,7 @@ extension DashboardController {
             pauseQueue: { [weak self] in self?.changeQueue { $0.pause($1) } },
             resumeQueue: { [weak self] in self?.changeQueue { $0.resume($1) } },
             clearFinished: { [weak self] in self?.clearFinished() },
+            closeAgent: { [weak self] pane in self?.workspace.stopAgent(PaneID(rawValue: pane)) },
             stopGroup: { [weak self] key in self?.stopGroup(key) },
             continueWaiting: { [weak self] in self?.workspace.continueWaitingTasks() },
             showPage: { [weak self] page in
@@ -232,7 +233,8 @@ extension DashboardController {
     func removeSelectedTask() {
         guard let id = model.selectedRow?.task else { return }
         Task {
-            guard await workspace.askGit("Remove this task from the list?", detail: "Its text is deleted. Its files stay.", button: "Remove")
+            let detail = "Its text is deleted. Its files stay."
+            guard await workspace.askGit("Remove this task from the list?", detail: detail, button: "Remove", destroys: true)
             else { return }
             removeTask(id)
         }

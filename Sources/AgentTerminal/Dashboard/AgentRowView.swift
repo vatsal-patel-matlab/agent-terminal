@@ -27,6 +27,7 @@ struct AgentRowView: View {
                             .font(.system(size: 11).monospacedDigit())
                             .foregroundStyle(Color(Theme.mutedText))
                             .layoutPriority(2)
+                            .opacity(showsClose ? 0 : 1)
                     }
                     if density.hasTwoLineRows {
                         if !now.isEmpty { nowText }
@@ -42,12 +43,45 @@ struct AgentRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(row.project)
+        .help(fullText)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(row.selected ? [.isSelected] : [])
         .accessibilityHint("Shows its terminal. Return types in it.")
+        .overlay(alignment: .topTrailing) { if showsClose { closeButton } }
+        .onHover { hovering = $0 }
+        .contextMenu {
+            if row.pane != nil { Button(Self.closeTitle, action: close) }
+        }
+        .accessibilityActions {
+            if row.pane != nil { Button(Self.closeTitle, action: close) }
+        }
     }
+
+    private static let closeTitle = "Close Agent…"
+
+    /// In the place of the time, so nothing moves under the mouse.
+    private var showsClose: Bool { hovering && row.pane != nil }
+
+    private var closeButton: some View {
+        Button(action: close) {
+            Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Color(Theme.text))
+                .frame(width: 20, height: 20)
+                .hoverFace()
+        }
+        .buttonStyle(.plain)
+        .help("Close this agent. Asks first.")
+        .accessibilityHidden(true)
+        .padding(.trailing, 6)
+        .padding(.top, max(0, density.agentRowPadding - 2))
+    }
+
+    private func close() {
+        if let pane = row.pane { actions.closeAgent(pane) }
+    }
+
+    /// A row cuts long lines, so the tooltip has them whole.
+    private var fullText: String { [row.name, now, row.project].filter { !$0.isEmpty }.joined(separator: "\n") }
 
     private var nowText: some View {
         Text(now).font(.system(size: 12)).foregroundStyle(nowColor)

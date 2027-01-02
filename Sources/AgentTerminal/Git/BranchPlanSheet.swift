@@ -57,9 +57,7 @@ struct BranchPlanForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(model.plan.title)
-                .font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(Theme.text))
-                .accessibilityAddTraits(.isHeader)
+            SheetTitle(symbol: "arrow.triangle.branch", title: model.plan.title)
             way
             steps
             Text(problem ?? model.plan.note(model.value))
@@ -128,9 +126,10 @@ struct BranchPlanForm: View {
             Spacer()
             Button("Cancel", action: onCancel)
                 .buttonStyle(DashboardButtonStyle(kind: .quiet)).keyboardShortcut(.cancelAction)
-            Button("\(model.plan.button)  ⌘↩", action: onGo)
+            Button(action: onGo) { ButtonFace(title: model.plan.button, shortcut: "⌘↩") }
                 .buttonStyle(DashboardButtonStyle(kind: .accent)).keyboardShortcut(.return, modifiers: .command)
-                .disabled(problem != nil).accessibilityLabel(model.plan.button)
+                .disabled(problem != nil)
+                .help(problem ?? "").accessibilityHint(problem ?? "")
         }
     }
 }

@@ -3,13 +3,13 @@ import Testing
 
 @Test func buttonsForEveryState() {
     let working = DashboardControls.agent(isStarting: false)
-    #expect(working.shown == [.tryIt, .openTab])
-    #expect(working.more == [.handOff, .stop])
+    #expect(working.shown == [.tryIt, .openTab, .stop])
+    #expect(working.more == [.handOff])
     #expect(DashboardControls.agent(isStarting: false, canMove: true).more.first == .moveToCopy)
     #expect(!working.more.contains(.moveToCopy))
     // Nothing to try or to hand off before Claude runs.
-    #expect(DashboardControls.agent(isStarting: true).shown == [.openTab])
-    #expect(DashboardControls.agent(isStarting: true).more == [.stop])
+    #expect(DashboardControls.agent(isStarting: true).shown == [.openTab, .stop])
+    #expect(DashboardControls.agent(isStarting: true).more.isEmpty)
     #expect(DashboardControls.worktree(hasTab: false).shown == [.reopen])
     #expect(DashboardControls.worktree(hasTab: true).shown == [.reopen, .openTab])
     #expect(DashboardControls.worktree(hasTab: false).more == [.removeWorktree])

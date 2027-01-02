@@ -1,5 +1,5 @@
 import AgentCore
-import Foundation
+import AppKit
 import Testing
 @testable import AgentTerminal
 
@@ -86,6 +86,91 @@ private let loader = DiffLoader(runner: .shared)
     try repo.write("a.txt", "gone\n", in: one)
     await review.sendComments()
     #expect(review.commentCount == 0 && sent.last?.contains("This code has changed") == true)
+}
+
+@MainActor
+@Test func clearAsksFirst() async throws {
+    let review = ReviewController(loader: loader)
+    var isYes = false
+    var questions = 0
+    review.confirm = { _ in questions += 1; return isYes }
+    review.show("/nowhere/one")
+    await review.clearComments()
+    #expect(questions == 0)
+    review.addComment(try #require(draft), text: "why")
+    await review.clearComments()
+    #expect(questions == 1 && review.commentCount == 1)
+    // Another worktree is chosen while the question is open.
+    isYes = true
+    review.confirm = { _ in review.show("/nowhere/two"); return isYes }
+    await review.clearComments()
+    #expect(review.commentCount == 0)
+}
+
+@MainActor
+@Test func openTextStopsSendingAndStaysWithItsWorktree() async throws {
+    let review = ReviewController(loader: loader)
+    var sent = 0
+    review.agentsIn = { _ in [PaneID()] }
+    review.deliver = { _, _ in sent += 1; return true }
+    review.noticeTime = {}
+    review.show("/nowhere/one")
+    review.addComment(try #require(draft), text: "why")
+    review.panel.diff.onComment?(try #require(draft))
+    try type("half", in: review.panel)
+    await review.sendComments()
+    #expect(sent == 0)
+    review.show("/nowhere/two")
+    #expect(!review.panel.isCommenting)
+    review.show("/nowhere/one")
+    #expect(review.panel.openComment?.text == "half")
+    review.panel.cancelComment()
+    await review.sendComments()
+    #expect(sent == 1 && review.commentCount == 0)
+}
+
+@MainActor
+@Test func aDestroyingQuestionHasNoReturnButton() {
+    for destroys in [true, false] {
+        let alert = CloseConfirmation.question("?", detail: "", button: "Delete", destroys: destroys)
+        alert.layout()
+        #expect(alert.buttons.contains { $0.keyEquivalent == "\r" } == !destroys)
+        #expect(alert.buttons.last?.keyEquivalent == "\u{1b}")
+    }
+}
+
+@MainActor
+@Test func editorKeysWorkOnlyWithTheKeyboardInThePanel() throws {
+    let review = ReviewController(loader: loader)
+    review.show("/nowhere/one")
+    let panel = review.panel
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+    let elsewhere = NSTextView()
+    window.contentView?.addSubview(panel)
+    window.contentView?.addSubview(elsewhere)
+    panel.diff.onComment?(try #require(draft))
+    let escape = try #require(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false,
+        keyCode: SubmitTextView.escapeKey
+    ))
+    window.makeFirstResponder(elsewhere)
+    _ = panel.performKeyEquivalent(with: escape)
+    #expect(panel.isCommenting)
+    panel.diff.focus()
+    _ = panel.performKeyEquivalent(with: escape)
+    #expect(!panel.isCommenting)
+}
+
+private let draft = DiffCommentDraft(path: "a.txt", lines: [DiffLine(kind: .added, oldNumber: nil, newNumber: 2, text: "two")])
+
+@MainActor
+private func type(_ text: String, in view: NSView) throws {
+    func find(_ view: NSView) -> SubmitTextView? {
+        view as? SubmitTextView ?? view.subviews.lazy.compactMap(find).first
+    }
+    let field = try #require(find(view))
+    field.insertText(text, replacementRange: field.selectedRange())
 }
 
 @Test func mixedSelectionIsAboutTheNewText() {

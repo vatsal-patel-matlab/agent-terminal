@@ -13,12 +13,12 @@ struct UpdateView: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             if !shown.isEmpty {
-                ScrollView { notes }.frame(height: 260)
+                // Old notes are not news, so they are named and muted.
+                if !isNewer { note("Recent changes").accessibilityAddTraits(.isHeader) }
+                ScrollView { notes.foregroundStyle(Color(isNewer ? Theme.text : Theme.mutedText)) }.frame(height: 260)
             }
             if case .failed(let text) = updates.step {
-                Label(text, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(Color(Theme.statusPermission))
-                    .fixedSize(horizontal: false, vertical: true)
+                ProblemBox(text: text).clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
             }
             if isNewer { install }
             Hairline()
@@ -39,9 +39,25 @@ struct UpdateView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(isNewer ? "A new version is ready" : "What's new").font(.system(size: 15, weight: .medium))
+            HStack(spacing: 6) {
+                if isCurrent {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(Theme.statusDone)).accessibilityHidden(true)
+                }
+                Text(title).font(.system(size: 15, weight: .medium))
+            }
             note(versions)
         }
+    }
+
+    /// Only after a check that answered.
+    private var isCurrent: Bool {
+        if case .failed = updates.step { return false }
+        return updates.current != nil && !updates.releases.isEmpty && !isNewer
+    }
+
+    private var title: String {
+        if isNewer { return "A new version is ready" }
+        return isCurrent ? "You're up to date" : "Updates"
     }
 
     private var versions: String {
@@ -109,6 +125,10 @@ struct UpdateView: View {
         HStack {
             Toggle("Check automatically", isOn: $updates.isAutomatic).toggleStyle(.checkbox)
             Spacer()
+            // The button says "Checking…" too, for when nothing may move.
+            if updates.step == .checking && Motion.isAllowed {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            }
             Button(updates.step == .checking ? "Checking…" : "Check Now") { Task { await updates.check(asked: true) } }
                 .buttonStyle(DashboardButtonStyle(kind: .quiet, isSmall: true))
                 .disabled(updates.step == .checking || updates.step == .downloading)

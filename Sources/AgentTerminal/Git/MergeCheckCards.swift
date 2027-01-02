@@ -86,7 +86,10 @@ struct MergePassedChecks: View {
                     Spacer()
                 }
                 .frame(height: 28)
-                .contentShape(Rectangle())
+                // The fill reaches past the words, and the mark stays in line with the cards.
+                .padding(.horizontal, 6)
+                .hoverFace()
+                .padding(.horizontal, -6)
             }
             .buttonStyle(.plain)
             .accessibilityValue(isOpen ? "open" : "closed")

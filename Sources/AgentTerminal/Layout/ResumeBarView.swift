@@ -15,7 +15,6 @@ class PaneNoticeBar: NSView, Themed {
         wantsLayer = true
         label.font = .systemFont(ofSize: 11)
         label.lineBreakMode = .byTruncatingTail
-        buttons.forEach { $0.styleAsBarLink() }
         addSubview(label)
         buttons.forEach(addSubview)
         applyTheme()
@@ -32,13 +31,13 @@ class PaneNoticeBar: NSView, Themed {
 
     override func layout() {
         super.layout()
-        var right = bounds.width - 8
+        var right = bounds.width - 4
         for button in buttons.reversed() {
             let size = button.intrinsicContentSize
             button.frame = NSRect(
                 x: right - size.width, y: (bounds.height - size.height) / 2, width: size.width, height: size.height
             )
-            right = button.frame.minX - 14
+            right = button.frame.minX - 4
         }
         label.frame = NSRect(x: 10, y: 5, width: max(0, right - 10), height: 18)
     }
@@ -49,8 +48,8 @@ class PaneNoticeBar: NSView, Themed {
 final class ResumeBarView: PaneNoticeBar {
     /// True to resume, false to take the bar away.
     var onAnswer: ((Bool) -> Void)?
-    private let resume = NSButton(title: "Resume Claude", target: nil, action: nil)
-    private let dismiss = NSButton(title: "Dismiss", target: nil, action: nil)
+    private let resume = BarLinkButton(title: "Resume Claude")
+    private let dismiss = BarLinkButton(title: "Dismiss")
 
     init() {
         super.init(text: "Claude was open in this tab.", buttons: [resume, dismiss])

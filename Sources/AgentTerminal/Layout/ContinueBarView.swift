@@ -6,7 +6,7 @@ import AppKit
 final class ContinueBarView: PaneNoticeBar {
     /// True to continue after the reset, false to cancel that.
     var onAnswer: ((Bool) -> Void)?
-    private let button = NSButton(title: "", target: nil, action: nil)
+    private let button = BarLinkButton(title: "")
     private var isWaiting = false
 
     init() {

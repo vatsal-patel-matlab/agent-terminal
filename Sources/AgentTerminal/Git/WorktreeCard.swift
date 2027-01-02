@@ -62,6 +62,7 @@ struct WorktreeCard: View {
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .foregroundStyle(Color(Theme.mutedText))
+        .hoverFace()
         .accessibilityLabel("More for \(row.title)")
     }
 

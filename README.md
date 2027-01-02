@@ -97,6 +97,7 @@ When an agent stops at the usage limit, press **Continue at 05:00** under its te
 
 ## Small things that help every day
 
+- **Close an agent:** on the Agents page, point at an agent and click its **×**, or press **Close…** at the top right. With the arrow keys, choose one and press Delete. The app asks first, and the files stay.
 - **Reopen a closed tab:** **⇧⌘T** opens it again in the same folder, and offers to resume Claude if it was open there. The app remembers the last 10 until you quit.
 - **Saved prompts:** save what you ask often with **Shell > Saved Prompts > Save Prompt…**. Choose one there or in the command palette to send it to the agent in front. If Claude is busy, it goes to that agent's queue.
 - **Send to several agents:** **⇧⌘E** sends one prompt to all the agents that you tick. It never answers an open permission request or question.

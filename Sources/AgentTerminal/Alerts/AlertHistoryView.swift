@@ -19,9 +19,11 @@ struct AlertHistoryView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 TextField("Search project, tab, kind or text", text: $model.search)
-                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 13))
+                    .inputFace(height: 28)
                     .focused($isSearching)
                 Button("Clear", action: model.clear)
+                    .buttonStyle(DashboardButtonStyle(kind: .filled))
                     .disabled(store.history.entries.isEmpty)
                     .help("Removes every entry from this list")
             }
@@ -36,15 +38,16 @@ struct AlertHistoryView: View {
         .onChange(of: model.timesShown) { _ in isSearching = true }
     }
 
+    @ViewBuilder
     private var emptyNote: some View {
-        Text(store.history.entries.isEmpty
-            ? "No notifications yet. When Claude needs you or finishes in a tab you cannot see, it is listed here."
-            : "Nothing matches.")
-            .font(.system(size: 13))
-            .foregroundStyle(Color(Theme.mutedText))
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 360)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if store.history.entries.isEmpty {
+            EmptyPage(
+                symbol: "bell", title: "No notifications yet",
+                text: "When Claude needs you or finishes in a tab you cannot see, it is listed here."
+            )
+        } else {
+            EmptyPage(symbol: "magnifyingglass", title: "Nothing matches", text: "Try a project, a tab or other words.")
+        }
     }
 
     private func list(_ entries: [AlertHistory.Entry], chosen: UUID?) -> some View {

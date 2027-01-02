@@ -16,8 +16,8 @@ final class GitBarView: NSView, Themed {
     private let countsLabel = NSTextField(labelWithString: "")
     private let warningLabel = NSTextField(labelWithString: "")
     private let contextLabel = NSTextField(labelWithString: "")
-    private let reviewButton = NSButton(title: "Changes", target: nil, action: nil)
-    private let newTaskButton = NSButton(title: "New task…", target: nil, action: nil)
+    private let reviewButton = BarLinkButton(title: "Changes")
+    private let newTaskButton = BarLinkButton(title: "New task…")
     private var status = GitStatus.unknown
     private var commitsAhead = 0
     private var sharedWith: String?
@@ -36,7 +36,6 @@ final class GitBarView: NSView, Themed {
         warningLabel.font = .systemFont(ofSize: 11, weight: .medium)
         warningLabel.lineBreakMode = .byTruncatingTail
         contextLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        [reviewButton, newTaskButton].forEach { $0.styleAsBarLink() }
         reviewButton.target = self
         reviewButton.action = #selector(pressReview)
         reviewButton.setAccessibilityLabel("Changes")

@@ -87,9 +87,7 @@ public enum ToolStep {
     public static func durationText(_ ms: Int?) -> String? {
         guard let ms, ms >= 0 else { return nil }
         if ms < 1000 { return "\(ms)ms" }
-        let seconds = ms / 1000
-        if seconds < 60 { return "\(seconds)s" }
-        return "\(seconds / 60)m"
+        return ElapsedText.short(TimeInterval(ms / 1000))
     }
 
     static func cut(_ text: String) -> String {

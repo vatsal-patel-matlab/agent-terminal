@@ -61,6 +61,7 @@ final class NewTaskSheet: NSObject {
     private var sheet: NSWindow?
     private weak var parent: NSWindow?
     private var model = NewTaskFormModel()
+    private var unsent = UnsentTask()
 
     func present(
         on window: NSWindow,
@@ -94,6 +95,7 @@ final class NewTaskSheet: NSObject {
         model.goalChoice = lastGoal ?? ""
         model.waitTasks = waitTasks
         model.editing = editing
+        model.task = unsent.text(editing: editing)
         model.needsWorktree = needsWorktree
         if let editing { model.goalChoice = editing.goal }
         model.onChooseFolder = onChooseFolder
@@ -130,13 +132,21 @@ final class NewTaskSheet: NSObject {
 
     func close() {
         guard let sheet, let parent else { return }
+        // Every way out of the sheet comes through here, also a start that then fails.
+        unsent.keep(model.task, editing: model.editing)
         parent.endSheet(sheet)
         self.sheet = nil
+    }
+
+    /// A new task was added, so its text is no longer unsent.
+    func taskWasAdded() {
+        unsent.started()
     }
 }
 
 @MainActor
 final class NewTaskFormModel: ObservableObject {
+    @Published var task = ""
     @Published var projects: [NewTaskProject] = []
     @Published var projectID = ""
     @Published var goals: [String] = []

@@ -7,6 +7,7 @@ final class CommentEditor: NSView, NSTextViewDelegate, Themed {
     static let height: CGFloat = 138
     var onAdd: ((String) -> Void)?
     var onCancel: (() -> Void)?
+    var onWritingChange: (() -> Void)?
 
     private static let titleHeight: CGFloat = 32
     private static let buttonsHeight: CGFloat = 40
@@ -14,9 +15,29 @@ final class CommentEditor: NSView, NSTextViewDelegate, Themed {
     private let placeholder = NSTextField(labelWithString: "What should Claude change here?")
     private let scroll = NSScrollView()
     private let textView = SubmitTextView()
-    private lazy var buttons = NSHostingView(rootView: CommentButtons(
-        onCancel: { [weak self] in self?.onCancel?() }, onAdd: { [weak self] in self?.add() }
-    ))
+    /// There is text that is not added yet.
+    private(set) var canAdd = false {
+        didSet {
+            guard canAdd != oldValue else { return }
+            buttons.rootView = commentButtons
+            onWritingChange?()
+        }
+    }
+    private lazy var buttons = NSHostingView(rootView: commentButtons)
+
+    private var commentButtons: CommentButtons {
+        CommentButtons(canAdd: canAdd, onCancel: { [weak self] in self?.onCancel?() }, onAdd: { [weak self] in self?.add() })
+    }
+
+    private var written: String { textView.string.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var text: String {
+        get { textView.string }
+        set {
+            textView.string = newValue
+            showPlaceholder()
+        }
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -52,7 +73,7 @@ final class CommentEditor: NSView, NSTextViewDelegate, Themed {
         textView.setUp(in: scroll)
     }
 
-    func begin(about draft: DiffCommentDraft, keepsText: Bool) {
+    func begin(about draft: DiffCommentDraft, keepsText: Bool, takesFocus: Bool = true) {
         let lines = draft.startLine == draft.endLine
             ? "line \(draft.startLine)" : "lines \(draft.startLine)–\(draft.endLine)"
         title.stringValue = "\((draft.path as NSString).lastPathComponent), \(draft.side == .old ? "removed " : "")\(lines)"
@@ -60,16 +81,26 @@ final class CommentEditor: NSView, NSTextViewDelegate, Themed {
         if !keepsText { textView.string = "" }
         showPlaceholder()
         isHidden = false
-        window?.makeFirstResponder(textView)
+        if takesFocus { window?.makeFirstResponder(textView) }
     }
 
     func textDidChange(_ notification: Notification) { showPlaceholder() }
 
-    private func showPlaceholder() { placeholder.isHidden = !textView.string.isEmpty }
+    private func showPlaceholder() {
+        placeholder.isHidden = !textView.string.isEmpty
+        canAdd = !written.isEmpty
+    }
+
+    /// Only for the review panel: in a terminal, Esc and Cmd+Return belong to Claude.
+    /// Another text in the panel, such as the commit message, keeps its own keys.
+    private var hasKeyboard: Bool {
+        guard let panel = superview, let focused = window?.firstResponder as? NSView else { return false }
+        return focused.isDescendant(of: panel) && (focused === textView || !(focused is NSText))
+    }
 
     /// The same two keys when the cursor is not in the text.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard !isHiddenOrHasHiddenAncestor else { return false }
+        guard !isHiddenOrHasHiddenAncestor, hasKeyboard else { return super.performKeyEquivalent(with: event) }
         if SubmitTextView.isSubmit(event) {
             add()
             return true
@@ -95,23 +126,25 @@ final class CommentEditor: NSView, NSTextViewDelegate, Themed {
     }
 
     private func add() {
-        let body = textView.string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
-        onAdd?(body)
+        guard !written.isEmpty else { return }
+        onAdd?(written)
     }
 }
 
 private struct CommentButtons: View {
+    let canAdd: Bool
     let onCancel: () -> Void
     let onAdd: () -> Void
 
     var body: some View {
         HStack(spacing: 4) {
             Spacer(minLength: 0)
-            Button("Cancel  esc", action: onCancel)
+            Button(action: onCancel) { ButtonFace(title: "Cancel", shortcut: "esc") }
                 .buttonStyle(DashboardButtonStyle(kind: .quiet)).accessibilityLabel("Cancel")
-            Button("Add comment  ⌘↩", action: onAdd)
+            Button(action: onAdd) { ButtonFace(title: "Add comment", shortcut: "⌘↩") }
                 .buttonStyle(DashboardButtonStyle(kind: .accent)).accessibilityLabel("Add comment")
+                .disabled(!canAdd)
+                .help(canAdd ? "Nothing is sent to Claude yet" : "Write the comment first")
         }
         .padding(.horizontal, 8)
         .frame(maxHeight: .infinity)

@@ -56,10 +56,17 @@ struct AgentRailView: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Text("By \(model.grouping.title.lowercased())").font(.system(size: 12))
+            HStack(spacing: 4) {
+                Text("By \(model.grouping.title.lowercased())").font(.system(size: 12))
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 22)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .foregroundStyle(Color(Theme.mutedText))
+        .hoverFace()
         .fixedSize()
         .accessibilityLabel("Group by \(model.grouping.title)")
     }

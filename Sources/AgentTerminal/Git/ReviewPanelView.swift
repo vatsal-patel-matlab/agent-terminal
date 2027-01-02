@@ -12,6 +12,13 @@ final class ReviewPanelView: NSView, Themed {
     var onSend: (() -> Void)?
     var onAddComment: ((DiffCommentDraft, String) -> Void)?
     var onEscape: (() -> Void)?
+    /// The open comment got text, or lost it.
+    var onDraftChange: (() -> Void)?
+
+    struct OpenComment {
+        var draft: DiffCommentDraft
+        var text: String
+    }
 
     let diff = DiffTableView()
     private let source: SourceControlModel
@@ -42,6 +49,7 @@ final class ReviewPanelView: NSView, Themed {
         diff.onComment = { [weak self] draft in self?.beginComment(draft) }
         editor.onCancel = { [weak self] in self?.cancelComment() }
         editor.onAdd = { [weak self] text in self?.finishComment(text) }
+        editor.onWritingChange = { [weak self] in self?.onDraftChange?() }
         [sourceView, header, diff, footer, editor, sourceEdge].forEach(addSubview)
         setAccessibilityLabel("Changes")
         applyTheme()
@@ -70,6 +78,28 @@ final class ReviewPanelView: NSView, Themed {
     }
 
     var isCommenting: Bool { pending != nil }
+    var hasOpenText: Bool { isCommenting && editor.canAdd }
+
+    /// Nil when nothing is written.
+    var openComment: OpenComment? {
+        guard hasOpenText, let pending else { return nil }
+        return OpenComment(draft: pending, text: editor.text)
+    }
+
+    /// Without taking the keyboard: it may be in the list of agents.
+    func reopen(_ comment: OpenComment) {
+        pending = comment.draft
+        editor.begin(about: comment.draft, keepsText: false, takesFocus: false)
+        editor.text = comment.text
+        needsLayout = true
+        onDraftChange?()
+    }
+
+    func showSent(_ words: String?) {
+        guard bars.sentNotice != words else { return }
+        bars.sentNotice = words
+        needsLayout = true
+    }
 
     private func headerBar(isNarrow: Bool) -> ReviewHeaderBar {
         ReviewHeaderBar(model: bars, isNarrow: isNarrow) { [weak self] in self?.choose($0) }
@@ -103,7 +133,7 @@ final class ReviewPanelView: NSView, Themed {
         let headerHeight = ReviewHeaderBar.height
         let editorHeight = editor.isHidden ? 0 : CommentEditor.height
         header.frame = NSRect(x: box.minX, y: box.height - headerHeight, width: box.width, height: headerHeight)
-        footer.isHidden = !bars.showsFooter(isNarrow: isNarrow)
+        footer.isHidden = !bars.showsFooter
         footer.frame = NSRect(x: box.minX, y: 0, width: box.width, height: footerHeight)
         editor.frame = NSRect(x: box.minX + 8, y: footerHeight + 8, width: max(0, box.width - 16), height: editorHeight)
         let bottom = editor.isHidden ? footerHeight : editor.frame.maxY + 8
@@ -126,7 +156,7 @@ final class ReviewPanelView: NSView, Themed {
     }
 
     private var footerHeight: CGFloat {
-        guard bars.showsFooter(isNarrow: isNarrow) else { return 0 }
+        guard bars.showsFooter else { return 0 }
         let showsSendHint = bars.commentCount > 0 && bars.sendHint != nil
         return ReviewFooterBar.height + (showsSendHint ? ReviewFooterBar.hintHeight : 0)
     }
@@ -177,6 +207,7 @@ final class ReviewPanelView: NSView, Themed {
         editor.isHidden = true
         diff.focus()
         needsLayout = true
+        onDraftChange?()
     }
 
     private func escape() {

@@ -16,7 +16,9 @@ extension WorkspaceController {
         source.perform = { [weak self] action, path in self?.perform(action, on: path) }
         source.confirm = { [weak self] question in
             guard let self else { return false }
-            let isYes = await askGit(question.text, detail: question.detail, button: question.button)
+            let isYes = await askGit(
+                question.text, detail: question.detail, button: question.button, destroys: question.destroys
+            )
             // A closed sheet leaves the keyboard nowhere.
             review.panel.focusFiles()
             return isYes

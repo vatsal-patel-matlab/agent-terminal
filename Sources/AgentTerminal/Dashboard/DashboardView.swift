@@ -25,7 +25,9 @@ struct DashboardView: View {
                     .hidesFocusRing()
                     .focused($listFocused)
                     .onMoveCommand(perform: move)
-                    .onListKeys([.return], isFocused: listFocused) { _, _ in enterTerminal() }
+                    .onListKeys([.return, .delete], isFocused: listFocused) { key, withCommand in
+                        key == .delete ? !withCommand && closeAgent() : enterTerminal()
+                    }
                 AgentDeskView(model: model, actions: actions, reviewBox: reviewBox, terminalBox: terminalBox, browserBox: browserBox)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(Theme.surface(Theme.raised)))
@@ -46,6 +48,12 @@ struct DashboardView: View {
         case .down: actions.select(rows[min(rows.count - 1, index + 1)].id)
         default: break
         }
+    }
+
+    private func closeAgent() -> Bool {
+        guard listFocused, !model.denying, let pane = model.selectedRow?.pane else { return false }
+        actions.closeAgent(pane)
+        return true
     }
 
     /// Return never allows anything. It only moves the cursor.

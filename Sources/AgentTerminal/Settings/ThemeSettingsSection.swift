@@ -54,7 +54,7 @@ private struct ThemeGrid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let title { Text(title) }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 10)], alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 2)], alignment: .leading, spacing: 2) {
                 ForEach(themes) { theme in
                     Button { chosen = theme.id } label: { ThemePreview(theme: theme, isChosen: theme.id == chosen) }
                         .buttonStyle(.plain)
@@ -65,6 +65,8 @@ private struct ThemeGrid: View {
                         .accessibilityAddTraits(theme.id == chosen ? [.isSelected] : [])
                 }
             }
+            // The pictures stay in line with the title.
+            .padding(.horizontal, -ThemePreview.inset)
         }
         .padding(.vertical, 4)
     }
@@ -74,6 +76,9 @@ private struct ThemeGrid: View {
 private struct ThemePreview: View {
     let theme: ThemePalette
     let isChosen: Bool
+
+    /// Room for the hover fill around the picture.
+    static let inset: CGFloat = 4
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -104,7 +109,8 @@ private struct ThemePreview: View {
             }
             .font(.system(size: 11, weight: isChosen ? .semibold : .regular))
         }
-        .contentShape(Rectangle())
+        .padding(Self.inset)
+        .hoverFace(radius: Theme.cardRadius)
     }
 }
 

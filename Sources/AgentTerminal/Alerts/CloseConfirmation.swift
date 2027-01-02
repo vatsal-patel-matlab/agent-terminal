@@ -1,16 +1,32 @@
 import AppKit
 
 enum CloseConfirmation {
+    /// Every yes-or-no question is built here. `button` is the first answer; nil makes a notice with "OK".
+    /// With `destroys`, no key presses the button: Esc cancels and Return does nothing.
+    @MainActor
+    static func question(
+        _ text: String, detail: String, button: String?, cancel: String = "Cancel", destroys: Bool = false
+    ) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = text
+        alert.informativeText = detail
+        let yes = button.map { alert.addButton(withTitle: $0) }
+        let no = alert.addButton(withTitle: button == nil ? "OK" : cancel)
+        if destroys, let yes {
+            yes.keyEquivalent = ""
+            yes.hasDestructiveAction = true
+            no.keyEquivalent = "\u{1b}"
+        }
+        return alert
+    }
+
+    @MainActor
     static func confirmClose(
         message: String,
         detail: String = "A command may still be running in that shell."
     ) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.informativeText = detail
+        let alert = question(message, detail: detail, button: "Close")
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Close")
-        alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }
 
@@ -30,15 +46,11 @@ enum CloseConfirmation {
         return parts.joined(separator: " ")
     }
 
-    /// Return is Cancel, because a wrong key would close several agents or delete something.
+    /// A wrong key would close several agents, so no key does.
+    @MainActor
     static func confirmStopAll(message: String, detail: String, button: String = "Stop") -> Bool {
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.informativeText = detail
+        let alert = question(message, detail: detail, button: button, destroys: true)
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: button)
-        alert.buttons.first?.keyEquivalent = "\r"
-        return alert.runModal() == .alertSecondButtonReturn
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }

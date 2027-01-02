@@ -8,6 +8,8 @@ struct BranchBar: View {
 
     /// More would not fit on the screen. The others can be typed in the terminal.
     private static let shownBranches = 25
+    /// Room for the hover fill around the branch name, which stays on the page edge.
+    private static let menuInset: CGFloat = 6
 
     var body: some View {
         HStack(spacing: 4) {
@@ -21,7 +23,7 @@ struct BranchBar: View {
             }
             moreMenu
         }
-        .padding(.leading, SourceControlView.edge)
+        .padding(.leading, SourceControlView.edge - Self.menuInset)
         .padding(.trailing, 6)
         .frame(maxHeight: .infinity)
     }
@@ -42,9 +44,12 @@ struct BranchBar: View {
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color(Theme.mutedText))
             }
             .foregroundStyle(Color(Theme.text))
+            .padding(.horizontal, Self.menuInset)
+            .frame(height: 26)
             .contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .hoverFace()
         .help(model.status.branch.map { "\($0)\nSwitch to another branch" } ?? "Switch to a branch")
         .accessibilityLabel("Branch \(name)")
     }
@@ -91,6 +96,7 @@ struct BranchBar: View {
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .foregroundStyle(Color(Theme.mutedText))
+        .hoverFace()
         .accessibilityLabel("More Git actions")
     }
 

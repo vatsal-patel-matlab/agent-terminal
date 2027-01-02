@@ -83,6 +83,7 @@ struct QuestionDetailView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
+            .hoverFace()
             .background(
                 isPicked ? Color(Theme.accent).opacity(0.18) : Color(Theme.field),
                 in: RoundedRectangle(cornerRadius: Theme.controlRadius)
@@ -91,7 +92,6 @@ struct QuestionDetailView: View {
                 RoundedRectangle(cornerRadius: Theme.controlRadius)
                     .strokeBorder(Color(isPicked ? Theme.accentText : Theme.hairline).opacity(isPicked ? 0.6 : 1))
             }
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isPicked ? .isSelected : [])

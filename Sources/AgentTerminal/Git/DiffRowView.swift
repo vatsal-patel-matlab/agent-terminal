@@ -74,7 +74,8 @@ final class DiffRowView: NSTableCellView, Themed {
             showMessage("Not a text file, " + (size ?? "size unknown"))
         case .hunk(let file, let hunk):
             let text = Self.place(of: list.files[file].hunks[hunk])
-            show(.hunk(text, action: hunkAction), spoken: text)
+            let help = hunkAction.map { "Click \"\($0)\", or select a line in it and press S" }
+            show(.hunk(text, action: hunkAction), spoken: text, toolTip: help)
         case .line(let file, let hunk, let index):
             let line = list.files[file].hunks[hunk].lines[index]
             show(.line(line, mate: list.mate(file: file, hunk: hunk, line: index)), spoken: "\(DiffLineDrawing.word(line.kind)) \(line.text)")

@@ -15,7 +15,10 @@ struct SavePromptForm: View {
             text: text.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
-    private var maySave: Bool { !prompt.name.isEmpty && !prompt.text.isEmpty }
+    private var blocked: String? {
+        if prompt.name.isEmpty { return "Give it a name." }
+        return prompt.text.isEmpty ? "Write the prompt." : nil
+    }
     private var replaces: Bool { takenNames.contains(prompt.name) }
 
     var body: some View {
@@ -35,10 +38,11 @@ struct SavePromptForm: View {
                     .buttonStyle(DashboardButtonStyle(kind: .quiet))
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(replaces ? "Replace" : "Save", action: save)
+                BlockedReason(text: blocked)
+                Button(action: save) { ButtonFace(title: replaces ? "Replace" : "Save", shortcut: "↩") }
                     .buttonStyle(DashboardButtonStyle(kind: .accent))
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!maySave)
+                    .disabled(blocked != nil)
             }
         }
         .foregroundStyle(Color(nsColor: Theme.text))
@@ -48,6 +52,6 @@ struct SavePromptForm: View {
     }
 
     private func save() {
-        if maySave { onSave(prompt) }
+        if blocked == nil { onSave(prompt) }
     }
 }

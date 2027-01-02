@@ -131,9 +131,7 @@ extension WorkspaceController {
 
     func timeInStatus(of pane: PaneID) -> String {
         guard let since = store.statusSince(of: pane) else { return "" }
-        let seconds = max(0, Int(Date().timeIntervalSince(since)))
-        if seconds < 60 { return "\(seconds)s" }
-        return seconds < 3600 ? "\(seconds / 60)m" : "\(seconds / 3600)h"
+        return ElapsedText.short(Date().timeIntervalSince(since))
     }
 
     private func makeSidebarActions() -> SidebarActions {
@@ -159,8 +157,7 @@ extension WorkspaceController {
     }
 
     private func askForName(of pane: PaneID) {
-        guard let title = TabButton.askForTitle(instead: model.title(of: pane)) else { return }
-        tabStripView(tabStrip, didRename: pane, title: title)
+        tabStrip.beginRename(pane)
     }
 
     private func askForGoal(of pane: PaneID) {

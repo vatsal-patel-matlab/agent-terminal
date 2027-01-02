@@ -11,7 +11,14 @@ protocol TabButtonDelegate: AnyObject {
     func tabButton(_ button: TabButton, didRequestGoal paneID: PaneID)
 }
 
-/// One tab. Click selects, double-click renames, drag moves it.
+/// The names that the menu of a tab and of a sidebar row share.
+enum TabMenuTitle {
+    static let rename = "Rename"
+    static let setGoal = "Set goal…"
+    static let close = "Close Tab"
+}
+
+/// One tab. Click selects, double-click renames in place, drag moves it.
 @MainActor
 final class TabButton: HoverView {
     private static let dragThreshold: CGFloat = 5
@@ -23,8 +30,21 @@ final class TabButton: HoverView {
     private var item: TabItem?
     /// Kept from mouse down, because this view may show another tab before the drag ends.
     private var press: (paneID: PaneID, start: NSPoint, isDragging: Bool)?
+    private var renaming: Renaming?
 
-    private lazy var closeButton = StripIconButton(symbol: "xmark", label: "Close Tab", pointSize: 9) { [weak self] in
+    var paneID: PaneID? { item?.paneID }
+    /// The field that is typed in while the tab is renamed.
+    var renameField: NSTextField? { renaming?.field }
+
+    private struct Renaming {
+        let original: String
+        let field: NSTextField
+        /// Had the keyboard before, which is the terminal.
+        weak var previousResponder: NSView?
+        let clickMonitor: Any?
+    }
+
+    private lazy var closeButton = StripIconButton(symbol: "xmark", label: TabMenuTitle.close, pointSize: 9) { [weak self] in
         guard let self, let item else { return }
         delegate?.tabButton(self, didRequestClose: item.paneID)
     }
@@ -45,6 +65,8 @@ final class TabButton: HoverView {
 
     func update(_ item: TabItem) {
         guard item != self.item else { return }
+        // The name being typed belongs to the pane that was here before.
+        if item.paneID != self.item?.paneID { endRename(keeping: false) }
         let iconChanged = (self.item?.status == .noAgent) != (item.status == .noAgent)
         let justFinished = item.status == .done && self.item?.paneID == item.paneID && self.item?.status != .done
         self.item = item
@@ -76,7 +98,6 @@ final class TabButton: HoverView {
 
     override func applyTheme() {
         appearanceDidChange()
-        queueLabel.textColor = item?.queuePaused == true ? Theme.statusPermission : Theme.mutedText
         DoneRing.update(layer, status: item?.status ?? .noAgent, width: 1.5, otherwise: (.clear, 0))
     }
 
@@ -84,7 +105,10 @@ final class TabButton: HoverView {
         let isFocused = item?.isFocused ?? false
         let isVisible = item?.isVisible ?? false
         fadeBackground(to: backgroundColor(isFocused: isFocused))
-        label.textColor = isFocused || isVisible ? Theme.text : Theme.mutedText
+        // Muted words are hard to read on the stronger fills of a focused or waiting tab.
+        let isStrong = isFocused || item?.status.isWaitingOrAsking == true
+        label.textColor = isStrong || isVisible ? Theme.text : Theme.mutedText
+        queueLabel.textColor = item?.queuePaused == true ? Theme.statusPermission : isStrong ? Theme.text : Theme.mutedText
         closeButton.isHidden = !(isFocused || isVisible || isHovered)
     }
 
@@ -121,19 +145,23 @@ final class TabButton: HoverView {
             x: labelX, y: (bounds.height - labelHeight) / 2,
             width: max(0, queueLabel.frame.minX - labelX - 4), height: labelHeight
         )
+        renaming?.field.frame = label.frame.insetBy(dx: -3, dy: -2)
     }
 
     /// The tab bar sits in the title bar, where dragging would otherwise move the window.
     override var mouseDownCanMoveWindow: Bool { false }
 
-    override func rightMouseDown(with event: NSEvent) {
-        guard let item else { return }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard item != nil else { return nil }
         let menu = NSMenu()
-        let goal = NSMenuItem(title: "Set goal…", action: #selector(askGoal), keyEquivalent: "")
-        goal.target = self
-        menu.addItem(goal)
-        NSMenu.popUpContextMenu(menu, with: event, for: self)
-        _ = item
+        let rename = NSMenuItem(title: TabMenuTitle.rename, action: #selector(beginRename), keyEquivalent: "")
+        let goal = NSMenuItem(title: TabMenuTitle.setGoal, action: #selector(askGoal), keyEquivalent: "")
+        let close = NSMenuItem(title: TabMenuTitle.close, action: #selector(closeTab), keyEquivalent: "")
+        [rename, goal, .separator(), close].forEach {
+            $0.target = self
+            menu.addItem($0)
+        }
+        return menu
     }
 
     @objc private func askGoal() {
@@ -141,12 +169,16 @@ final class TabButton: HoverView {
         delegate?.tabButton(self, didRequestGoal: item.paneID)
     }
 
+    @objc private func closeTab() {
+        guard let item else { return }
+        delegate?.tabButton(self, didRequestClose: item.paneID)
+    }
+
     override func mouseDown(with event: NSEvent) {
         guard let item else { return }
         if event.clickCount == 2 {
             press = nil
-            guard let title = Self.askForTitle(instead: item.title) else { return }
-            delegate?.tabButton(self, didRename: item.paneID, title: title)
+            beginRename()
         } else {
             press = (item.paneID, event.locationInWindow, false)
         }
@@ -177,16 +209,87 @@ final class TabButton: HoverView {
         return true
     }
 
-    /// Nil when the user cancels.
-    static func askForTitle(instead title: String) -> String? {
-        let alert = NSAlert()
-        alert.messageText = "Rename Tab"
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-        input.stringValue = title
-        alert.accessoryView = input
-        alert.window.initialFirstResponder = input
-        return alert.runModal() == .alertFirstButtonReturn ? input.stringValue : nil
+    override func viewDidHide() {
+        super.viewDidHide()
+        endRename(keeping: true)
+    }
+
+    /// Before AppKit takes the keyboard away, which would keep the name.
+    override func removeFromSuperview() {
+        endRename(keeping: false)
+        super.removeFromSuperview()
+    }
+}
+
+// MARK: Renaming in the tab
+
+extension TabButton: NSTextFieldDelegate {
+    @objc func beginRename() {
+        guard renaming == nil, let item else { return }
+        let field = NSTextField(string: item.title)
+        field.font = label.font
+        field.textColor = Theme.text
+        field.backgroundColor = Theme.window
+        field.isBordered = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.wantsLayer = true
+        field.layer?.cornerRadius = 4
+        field.layer?.borderWidth = 1
+        field.layer?.borderColor = Theme.accentText.cgColor
+        field.setAccessibilityLabel("Tab name")
+        field.delegate = self
+        // A click on a view that takes no keyboard would leave the field open.
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.keepNameIfClickedElsewhere(event) }
+            return event
+        }
+        renaming = Renaming(
+            original: item.title, field: field,
+            previousResponder: window?.firstResponder as? NSView, clickMonitor: monitor
+        )
+        label.isHidden = true
+        addSubview(field)
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        window?.makeFirstResponder(field)
+    }
+
+    private func keepNameIfClickedElsewhere(_ event: NSEvent) {
+        guard let field = renaming?.field else { return }
+        if event.window === window, field.frame.contains(convert(event.locationInWindow, from: nil)) { return }
+        endRename(keeping: true)
+    }
+
+    /// An empty or unchanged name renames nothing, so a newer terminal title is not overwritten.
+    private func endRename(keeping: Bool, restoringKeyboard: Bool = true) {
+        guard let renaming, let paneID = item?.paneID else { return }
+        self.renaming = nil
+        if let monitor = renaming.clickMonitor { NSEvent.removeMonitor(monitor) }
+        let typed = renaming.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if restoringKeyboard, renaming.field.currentEditor() != nil {
+            let previous = renaming.previousResponder
+            window?.makeFirstResponder(previous?.window === window ? previous : nil)
+        }
+        renaming.field.removeFromSuperview()
+        label.isHidden = false
+        if keeping, !typed.isEmpty, typed != renaming.original {
+            delegate?.tabButton(self, didRename: paneID, title: typed)
+        }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)): endRename(keeping: true)
+        case #selector(NSResponder.cancelOperation(_:)): endRename(keeping: false)
+        default: return false
+        }
+        return true
+    }
+
+    /// Something else took the keyboard, so it stays there.
+    func controlTextDidEndEditing(_ notification: Notification) {
+        endRename(keeping: true, restoringKeyboard: false)
     }
 }
