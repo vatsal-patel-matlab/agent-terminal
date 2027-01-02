@@ -16,7 +16,9 @@ public struct ShortcutRules: Equatable, Sendable {
           "shift+/", "`",
           // Bigger Text without Shift, and the next waiting agent from any app.
           "=", "ctrl+opt+a",
-          "o", "enter", "delete"] + (1 ... 9).map(String.init)).compactMap { keys -> Shortcut? in
+          "o", "enter",
+          // They edit the line in the terminal, see `LineKey`.
+          "delete", "left", "right"] + (1 ... 9).map(String.init)).compactMap { keys -> Shortcut? in
             Shortcut(text: "cmd+\(keys)")
         }
     )
