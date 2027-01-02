@@ -185,3 +185,25 @@ private final class Practice {
     practice.dashboard.allow()
     #expect(practice.requests.requests.count == 1)
 }
+
+/// The start of the app once opened the settings window here, because two names were mixed up.
+@MainActor
+@Test func startingShowsTheKeysAndOpensNoSettings() throws {
+    let home = try PracticeHome()
+    let settings = SettingsStore()
+    settings.update { $0.shortcuts = ["inbox": "cmd+j"] }
+    let store = AgentStore()
+    let workspace = WorkspaceController(
+        store: store, socketPath: nil, accounts: home.accounts, browserSettings: home.browserSettings, settings: settings
+    )
+    var opened = 0
+    workspace.showSettings = { opened += 1 }
+    workspace.showShortcuts = { opened += 1 }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("agent-start-\(UUID().uuidString)")
+    workspace.attachDashboard(
+        requests: RequestController(store: store, isOnScreen: { _ in false }),
+        taskPath: folder.appendingPathComponent(TaskFile.fileName)
+    )
+    #expect(opened == 0)
+    #expect(workspace.dashboard?.model.shortcuts.shortcut(for: .inbox) == Shortcut(text: "cmd+j"))
+}

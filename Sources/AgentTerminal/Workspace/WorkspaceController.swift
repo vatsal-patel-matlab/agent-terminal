@@ -417,12 +417,13 @@ final class WorkspaceController: NSObject {
     }
 
     /// True when the key was used here and must not reach the view.
-    private func handleKeyDown(_ event: NSEvent) -> Bool {
+    func handleKeyDown(_ event: NSEvent) -> Bool {
         if handleQueueKey(event) || handleDashboardKey(event) { return true }
+        let lineKey = Shortcut(event: event).flatMap(LineKey.bytes)
         guard event.window === window,
               let session = typingSession,
               !session.terminalView.hasMarkedText(),
-              let key = PaneKeyMapping.paneKey(from: event)
+              let key = lineKey == nil ? PaneKeyMapping.paneKey(from: event) : .other
         else { return false }
         if key == .submit, !session.hasRunningCommand(), store.status(of: session.paneID) != .noAgent {
             store.handleProcessGone(pane: session.paneID)
@@ -433,6 +434,8 @@ final class WorkspaceController: NSObject {
         autoResumes.remove(session.paneID)
         // Typing before the start command cancels it.
         if startingAgents[session.paneID]?.typedAt == nil { startingAgents[session.paneID] = nil }
-        return false
+        guard let lineKey else { return false }
+        session.terminalView.send(data: lineKey[...])
+        return true
     }
 }

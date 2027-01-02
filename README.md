@@ -103,6 +103,7 @@ When an agent stops at the usage limit, press **Continue at 05:00** under its te
 - **Send to several agents:** **⇧⌘E** sends one prompt to all the agents that you tick. It never answers an open permission request or question.
 - **Copy Claude's last answer:** **⇧⌘L** copies the whole answer as plain text.
 - **Open a file from the terminal:** **⌘-click** a path such as `Sources/App.swift:42`. Text files open, in Cursor or VS Code at that line if you have one of them. Everything else is only shown in Finder, so a click never runs anything.
+- **Edit a line like in other Mac apps:** **⌘⌫** deletes it, **⌘←** and **⌘→** go to its start and end, and **⌥←** and **⌥→** move by a word.
 - **Jump to the agent that needs you from any app:** **⌃⌥⌘A**. You can turn it off in Settings.
 - **Dock icon:** shows how many agents wait for you.
 - **Your Mac stays awake** while an agent works. The screen can still turn off, and closing the lid still puts it to sleep. You can turn this off in Settings.

@@ -3,10 +3,10 @@ import AppKit
 
 /// Dashboard, stop, tasks and handoff. The views live in Dashboard/ and Tasks/.
 extension WorkspaceController {
-    func attachDashboard(requests: RequestController) {
-        let dashboard = DashboardController(workspace: self, requests: requests)
+    func attachDashboard(requests: RequestController, taskPath: URL = TaskFile.defaultPath()) {
+        let dashboard = DashboardController(workspace: self, requests: requests, taskPath: taskPath)
         self.dashboard = dashboard
-        showShortcuts()
+        showShortcutKeys()
         if let content = window?.contentView {
             dashboard.attach(to: content, below: tabStrip)
         }

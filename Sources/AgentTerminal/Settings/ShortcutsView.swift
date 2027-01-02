@@ -14,6 +14,9 @@ struct ShortcutItem {
     @MainActor static let others = [
         ShortcutItem(title: "Go to tab 1 to 9", keys: "⌘1–9", look: .init("number", .tabs)),
         ShortcutItem(title: "Open a file path in the terminal", keys: "⌘ click", look: .init("doc.text", .panels)),
+        ShortcutItem(title: "Delete the line in the terminal", keys: "⌘⌫", look: .init("delete.left", .panels)),
+        ShortcutItem(title: "Go to the start or end of the line", keys: "⌘ ← →", look: .init("arrow.left.and.right", .panels)),
+        ShortcutItem(title: "Go back or forward a word", keys: "⌥ ← →", look: .init("arrow.left.and.right", .panels)),
         ShortcutItem(title: "Move a waiting prompt up or down", keys: "⌥ ↑ ↓", look: .init("arrow.up.arrow.down", .agents)),
         ShortcutItem(title: "Allow, or send the answer", keys: "⌘↩", look: .init("checkmark", .request)),
         ShortcutItem(title: "Deny", keys: "⌘⌫", look: .init("xmark", .request)),
