@@ -11,8 +11,8 @@ public struct DashboardControls: Equatable, Sendable {
 
     /// Changes have their own page, and merging is the next step of the branch.
     public static func agent(isStarting: Bool, canMove: Bool = false) -> DashboardControls {
-        guard !isStarting else { return DashboardControls(shown: [.openTab], more: [.stop]) }
-        return DashboardControls(shown: [.tryIt, .openTab], more: (canMove ? [.moveToCopy] : []) + [.handOff, .stop])
+        guard !isStarting else { return DashboardControls(shown: [.openTab, .stop], more: []) }
+        return DashboardControls(shown: [.tryIt, .openTab, .stop], more: (canMove ? [.moveToCopy] : []) + [.handOff])
     }
 
     /// A worktree in which no agent works.

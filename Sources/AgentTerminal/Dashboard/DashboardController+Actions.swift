@@ -21,6 +21,7 @@ extension DashboardController {
             pauseQueue: { [weak self] in self?.changeQueue { $0.pause($1) } },
             resumeQueue: { [weak self] in self?.changeQueue { $0.resume($1) } },
             clearFinished: { [weak self] in self?.clearFinished() },
+            closeAgent: { [weak self] pane in self?.workspace.stopAgent(PaneID(rawValue: pane)) },
             stopGroup: { [weak self] key in self?.stopGroup(key) },
             continueWaiting: { [weak self] in self?.workspace.continueWaitingTasks() },
             showPage: { [weak self] page in

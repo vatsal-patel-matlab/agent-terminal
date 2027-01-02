@@ -102,7 +102,7 @@ extension WorkspaceController {
     func offerStop(_ pane: PaneID) {
         Task {
             let name = model.title(of: pane)
-            guard await askGit("Handed off \(name).", detail: "It is still open.", button: "Stop \(name)…", cancel: "Keep it"),
+            guard await askGit("Handed off \(name).", detail: "It is still open.", button: "Close \(name)…", cancel: "Keep it"),
                   sessions[pane] != nil
             else { return }
             stopAgent(pane)

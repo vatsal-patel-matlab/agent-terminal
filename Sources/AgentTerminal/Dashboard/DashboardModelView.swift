@@ -145,6 +145,8 @@ struct DashboardActions {
     var pauseQueue: () -> Void = {}
     var resumeQueue: () -> Void = {}
     var clearFinished: () -> Void = {}
+    /// Asks first. Any agent of the list, not only the chosen one.
+    var closeAgent: (UUID) -> Void = { _ in }
     var stopGroup: (String) -> Void = { _ in }
     var continueWaiting: () -> Void = {}
     var showPage: (DeskPage) -> Void = { _ in }

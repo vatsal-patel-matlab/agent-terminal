@@ -257,13 +257,16 @@ final class WorkspaceController: NSObject {
 
     /// Stop always asks, even when the shell looks idle. Never answers a waiting request.
     func stopAgent(_ pane: PaneID) {
-        var detail = "The branch and its files stay. You find them under Worktrees and on the Agents page."
+        var detail = "Its Claude session ends. Its files stay."
+        if let reopen = settings.shortcuts.shortcut(for: .reopenTab) {
+            detail += " \(reopen.symbols) opens the tab again and offers to go on with the conversation."
+        }
         let queued = queue.queue(of: pane).items.count
         if queued > 0 {
             detail += queued == 1 ? " 1 queued prompt will be lost." : " \(queued) queued prompts will be lost."
         }
         guard CloseConfirmation.confirmClose(
-            message: "Stop \"\(model.title(of: pane))\"?",
+            message: "Close \"\(model.title(of: pane))\"?",
             detail: detail
         ) else { return }
         closeByUser(pane)
