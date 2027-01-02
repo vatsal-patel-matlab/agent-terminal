@@ -15,8 +15,8 @@ struct KeycapsView: View {
                     .frame(minWidth: 12)
                     .padding(.horizontal, 4)
                     .frame(height: 20)
-                    .background(Color(nsColor: Theme.key), in: RoundedRectangle(cornerRadius: 5))
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(nsColor: Theme.hairline)))
+                    .background(Color(nsColor: Theme.key), in: RoundedRectangle(cornerRadius: Theme.controlRadius))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius).strokeBorder(Color(nsColor: Theme.hairline)))
             }
         }
         .fixedSize()
@@ -42,7 +42,7 @@ struct CommandIcon: View {
             .foregroundStyle(Color(nsColor: isSelected ? Theme.onAccent : Theme.codeText))
             .frame(width: 26, height: 26)
             .background(
-                Color(nsColor: isSelected ? Theme.accent : Theme.key), in: RoundedRectangle(cornerRadius: 7)
+                Color(nsColor: isSelected ? Theme.accent : Theme.key), in: RoundedRectangle(cornerRadius: Theme.controlRadius)
             )
             .accessibilityHidden(true)
     }

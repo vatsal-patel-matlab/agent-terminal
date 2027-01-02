@@ -45,17 +45,18 @@ struct ChangeListView: View {
     }
 
     private var agentNote: some View {
-        note("Claude is working here, so files can still change.", symbol: "circle.dotted")
+        Label("Claude is working here, so files can still change.", systemImage: "circle.dotted")
+            .font(.system(size: 12)).foregroundStyle(Color(Theme.mutedText))
+            .padding(.horizontal, SourceControlView.edge).frame(height: Self.headHeight)
     }
 
     private var clean: some View {
-        note("No open changes.", symbol: "checkmark")
-    }
-
-    private func note(_ text: String, symbol: String) -> some View {
-        Label(text, systemImage: symbol)
-            .font(.system(size: 12)).foregroundStyle(Color(Theme.mutedText))
-            .padding(.horizontal, SourceControlView.edge).frame(height: Self.headHeight)
+        HStack(spacing: 8) {
+            Tile(symbol: "checkmark", size: 24, tint: Theme.statusDone)
+            Text("No open changes").font(.system(size: 13, weight: .medium)).foregroundStyle(Color(Theme.text))
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.headHeight * 2)
     }
 
     private func head(_ section: ChangeSection) -> some View {
@@ -81,6 +82,7 @@ struct ChangeListView: View {
             }
         }
         .buttonStyle(.plain)
+        .hoverFace(radius: 0)
         .accessibilityValue(model.showsCommits ? "Open" : "Closed")
         if model.showsCommits {
             ForEach(model.commits) { commit in

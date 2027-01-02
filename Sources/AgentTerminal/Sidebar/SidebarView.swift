@@ -310,9 +310,10 @@ extension SidebarView: NSMenuDelegate {
         menu.removeAllItems()
         let row = outline.clickedRow >= 0 ? outline.clickedRow : outline.selectedRow
         guard let pane = item(at: row)?.node.pane else { return }
-        add("Rename…", to: menu) { $0.rename(pane) }
-        add("Set Goal…", to: menu) { $0.setGoal(pane) }
-        add("Close", to: menu) { $0.close(pane) }
+        add(TabMenuTitle.rename, to: menu) { $0.rename(pane) }
+        add(TabMenuTitle.setGoal, to: menu) { $0.setGoal(pane) }
+        menu.addItem(.separator())
+        add(TabMenuTitle.close, to: menu) { $0.close(pane) }
     }
 
     private func add(_ title: String, to menu: NSMenu, run: @escaping (SidebarActions) -> Void) {

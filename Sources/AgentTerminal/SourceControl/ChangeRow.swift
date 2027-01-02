@@ -9,6 +9,7 @@ struct ChangeRow: View {
     @State private var hovering = false
 
     private var file: ChangedFile { item.file }
+    private var showsButtons: Bool { hovering || isSelected }
 
     var body: some View {
         HStack(spacing: 7) {
@@ -17,13 +18,19 @@ struct ChangeRow: View {
                 .foregroundStyle(Color(ChangeLook.color(file.change)))
                 .frame(width: 12)
             Text(VisibleText.show(file.name))
+                .truncationMode(.middle)
                 .strikethrough(file.change == .deleted)
                 .foregroundStyle(Color(Theme.text))
                 .layoutPriority(1)
             Text(VisibleText.show(file.folder))
                 .font(.system(size: 11)).foregroundStyle(Color(Theme.mutedText)).truncationMode(.head)
             Spacer(minLength: 0)
-            if hovering || isSelected { buttons } else { counts }
+            // Both take the same room, so the names do not move under the pointer.
+            ZStack(alignment: .trailing) {
+                counts.opacity(showsButtons ? 0 : 1)
+                if showsButtons { buttons }
+            }
+            .frame(minWidth: 2 * RowButton.side + 2, alignment: .trailing)
         }
         .font(.system(size: 12))
         .lineLimit(1)
@@ -79,6 +86,17 @@ struct CommitRow: View {
     let actions: SourceControlActions
     @State private var hovering = false
 
+    private var showsUndo: Bool { canUndo && (hovering || isSelected) }
+
+    private var undoButton: some View {
+        Button { actions.undo(commit) } label: {
+            Text("Undo").fixedSize().padding(.horizontal, 6).frame(height: RowButton.side)
+        }
+        .buttonStyle(.plain).foregroundStyle(Color(Theme.accentText))
+        .hoverFace(radius: 4)
+        .help("Takes this commit back. Its changes stay, staged.")
+    }
+
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: "arrow.up").font(.system(size: 9, weight: .semibold))
@@ -86,14 +104,13 @@ struct CommitRow: View {
                 .opacity(marksLocal && commit.isLocal ? 1 : 0).help("Not pushed yet")
             Text(VisibleText.show(commit.subject)).foregroundStyle(Color(Theme.text))
             Spacer(minLength: 4)
-            if canUndo, hovering || isSelected {
-                Button("Undo") { actions.undo(commit) }
-                    .buttonStyle(.plain).foregroundStyle(Color(Theme.accentText))
-                    .help("Takes this commit back. Its changes stay, staged.")
-            } else {
+            ZStack(alignment: .trailing) {
                 Text(commit.date, format: .relative(presentation: .numeric, unitsStyle: .narrow))
                     .font(.system(size: 11)).foregroundStyle(Color(Theme.mutedText)).fixedSize()
+                    .opacity(showsUndo ? 0 : 1)
+                if showsUndo { undoButton }
             }
+            .frame(minWidth: canUndo ? 44 : nil, alignment: .trailing)
         }
         .font(.system(size: 12))
         .lineLimit(1)
@@ -125,6 +142,8 @@ private struct ListRowFace: ViewModifier {
 }
 
 struct RowButton: View {
+    static let side: CGFloat = 20
+
     let symbol: String
     let label: String
     let press: () -> Void
@@ -133,7 +152,7 @@ struct RowButton: View {
     var body: some View {
         Button(action: press) {
             Image(systemName: symbol).font(.system(size: 11, weight: .medium))
-                .frame(width: 20, height: 20)
+                .frame(width: Self.side, height: Self.side)
                 .background(hovering ? Color(Theme.selectedTab) : .clear)
                 .clipShape(RoundedRectangle(cornerRadius: 4))
                 .contentShape(Rectangle())

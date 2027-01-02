@@ -54,6 +54,7 @@ struct DeskHeader: View {
             }
             .lineLimit(1)
         }
+        .help("\(detail.name)\n\(detail.meta)")
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -126,11 +127,11 @@ struct DeskHeader: View {
                         Button { actions.press(action) } label: { Label(action.title, systemImage: action.symbol) }.help(action.hint(model.shortcuts))
                     }
                 } label: {
-                    Image(systemName: "ellipsis").frame(width: 28, height: 28)
+                    Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle())
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .frame(width: 28, height: 28)
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .foregroundStyle(Color(Theme.mutedText))
+                .hoverFace()
                 .accessibilityLabel("More")
             }
         }

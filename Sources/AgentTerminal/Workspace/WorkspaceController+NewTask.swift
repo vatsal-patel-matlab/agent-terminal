@@ -131,7 +131,12 @@ extension WorkspaceController {
         )
         // Changing an old task says nothing about the next one.
         if editing == nil { accounts.choose(draft.claude) }
-        if editing == nil { dashboard?.tasks.add(task) } else { dashboard?.tasks.update(task) }
+        if editing == nil {
+            dashboard?.tasks.add(task)
+            newTaskSheet.taskWasAdded()
+        } else {
+            dashboard?.tasks.update(task)
+        }
         dashboard?.waitReasons[task.id] = nil
         noteRecentProject(project)
         dashboard?.saveTasks()

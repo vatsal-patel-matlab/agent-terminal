@@ -40,7 +40,7 @@ extension View {
     }
 }
 
-/// What is on a button: an icon, the words, and the shortcut dimmed behind them.
+/// What is on a button: an icon, the words, and the shortcut behind them.
 struct ButtonFace: View {
     let title: String
     var symbol: String?
@@ -50,7 +50,7 @@ struct ButtonFace: View {
         HStack(spacing: 6) {
             if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .medium)) }
             Text(title)
-            if let shortcut { Text(shortcut).font(.system(size: 12)).opacity(0.6).accessibilityHidden(true) }
+            if let shortcut { Text(shortcut).font(.system(size: 12)).accessibilityHidden(true) }
         }
     }
 }

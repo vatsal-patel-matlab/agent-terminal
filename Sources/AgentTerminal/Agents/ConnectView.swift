@@ -75,7 +75,10 @@ struct ConnectView: View {
                     .buttonStyle(DashboardButtonStyle(kind: .quiet))
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(model.connecting ? "Connect" : "Disconnect", action: onConfirm)
+                BlockedReason(text: blocked)
+                Button(action: onConfirm) {
+                    ButtonFace(title: model.connecting ? "Connect" : "Disconnect", shortcut: "↩")
+                }
                     .buttonStyle(DashboardButtonStyle(kind: .accent))
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.chosen.isEmpty)
@@ -86,6 +89,13 @@ struct ConnectView: View {
         .padding(22)
         .frame(width: 640, height: 560)
         .background(Color(Theme.raised))
+    }
+
+    private var blocked: String? {
+        guard model.chosen.isEmpty else { return nil }
+        if model.items.contains(where: \.canChange) { return "Tick at least one account." }
+        // While it looks, the spinner above already says so.
+        return model.isLooking ? nil : "There is nothing to change."
     }
 
     private func label(of item: ConnectItem) -> some View {

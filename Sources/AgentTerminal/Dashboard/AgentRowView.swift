@@ -43,11 +43,14 @@ struct AgentRowView: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(row.project)
+        .help(fullText)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(row.selected ? [.isSelected] : [])
         .accessibilityHint("Shows its terminal. Return types in it.")
     }
+
+    /// A row cuts long lines, so the tooltip has them whole.
+    private var fullText: String { [row.name, now, row.project].filter { !$0.isEmpty }.joined(separator: "\n") }
 
     private var nowText: some View {
         Text(now).font(.system(size: 12)).foregroundStyle(nowColor)

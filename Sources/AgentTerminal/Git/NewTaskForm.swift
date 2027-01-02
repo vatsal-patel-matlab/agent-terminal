@@ -9,7 +9,6 @@ struct NewTaskForm: View {
     let onStart: (NewTaskDraft) -> Void
     let onCancel: () -> Void
 
-    @State private var task = ""
     /// Empty while the name follows the task.
     @State private var ownName: String?
     @State private var startFrom = NewTaskStart.currentCommit
@@ -50,14 +49,14 @@ struct NewTaskForm: View {
 
     private var editor: some View {
         ZStack(alignment: .topLeading) {
-            if task.isEmpty {
+            if model.task.isEmpty {
                 Text("What should the agent do?")
                     .foregroundStyle(Color(Theme.mutedText))
                     .padding(.leading, Self.editorInset)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
             }
-            TextEditor(text: $task)
+            TextEditor(text: $model.task)
                 .foregroundStyle(Color(Theme.text))
                 .scrollContentBackground(.hidden)
                 .scrollIndicators(.never)
@@ -146,13 +145,13 @@ struct NewTaskForm: View {
     /// Only what you must know for this task.
     private var notes: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let problem {
-                Text(problem).foregroundStyle(Color(Theme.statusPermission))
-            } else if !accounts.isConnected(claude) {
+            if let blocked {
                 HStack(spacing: 10) {
-                    Text("\(claude.name) is not connected, so it cannot get a task from here.")
+                    Label(blocked, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Color(Theme.statusPermission))
-                    Button("Connect…", action: onConnect).buttonStyle(DashboardButtonStyle(kind: .filled, isSmall: true))
+                    if problem == nil, !accounts.isConnected(claude) {
+                        Button("Connect…", action: onConnect).buttonStyle(DashboardButtonStyle(kind: .filled, isSmall: true))
+                    }
                 }
             } else {
                 Text(hint).foregroundStyle(Color(Theme.mutedText))
@@ -191,10 +190,12 @@ struct NewTaskForm: View {
             Button("Cancel", action: onCancel)
                 .buttonStyle(DashboardButtonStyle(kind: .quiet))
                 .keyboardShortcut(.cancelAction)
-            Button("\(startTitle)  ⌘↩", action: submit)
+            Button(action: submit) { ButtonFace(title: startTitle, shortcut: "⌘↩") }
                 .buttonStyle(DashboardButtonStyle(kind: .accent))
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!canStart)
+                .disabled(blocked != nil)
+                .help(blocked ?? "")
+                .accessibilityHint(blocked ?? "")
         }
         .font(.system(size: 12))
     }
@@ -226,7 +227,7 @@ struct NewTaskForm: View {
     private var name: String {
         ownName ?? WorktreeName.free(
             // A task that has not started has no folder yet, but its name is taken.
-            forTask: task, existingFolders: (project?.existingFolders ?? []).union(model.waitTasks.map(\.name)),
+            forTask: model.task, existingFolders: (project?.existingFolders ?? []).union(model.waitTasks.map(\.name)),
             existingBranches: project?.existingBranches ?? []
         )
     }
@@ -244,6 +245,7 @@ struct NewTaskForm: View {
     private var waitNames: String { chosenTasks.map(\.name).joined(separator: ", ") }
 
     private var startText: String {
+        if isMissingWaitTask { return "Choose when to start" }
         switch when {
         case .now: return startFrom == .currentCommit ? "Starts now" : "Starts now, from the remote"
         case .afterMerged: return "After \(waitNames) is merged"
@@ -254,7 +256,7 @@ struct NewTaskForm: View {
     private var startTitle: String {
         if model.editing != nil { return "Save" }
         if when != .now { return "Add task" }
-        return task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Start without a task" : "Start agent"
+        return model.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Start without a task" : "Start agent"
     }
 
     private var problem: String? {
@@ -281,8 +283,14 @@ struct NewTaskForm: View {
         return "\(own) It does not see \(files), so commit first if it needs them."
     }
 
-    private var canStart: Bool {
-        problem == nil && accounts.isConnected(claude) && (when == .now || !chosenTasks.isEmpty)
+    /// The task it should wait for was merged or removed meanwhile.
+    private var isMissingWaitTask: Bool { when != .now && chosenTasks.isEmpty }
+
+    /// Why the start button cannot be pressed.
+    private var blocked: String? {
+        if let problem { return problem }
+        if !accounts.isConnected(claude) { return "\(claude.name) is not connected, so it cannot get a task from here." }
+        return isMissingWaitTask ? "The task it waits for is not offered any more. Choose when it starts." : nil
     }
 
     // MARK: Changes
@@ -315,7 +323,6 @@ struct NewTaskForm: View {
 
     private func fillFromEditedTask() {
         guard let edited = model.editing else { return }
-        task = edited.text
         ownName = edited.name
         wantsWorktree = edited.usesWorktree
         afterTaskIDs = Set(edited.start.waitsFor)
@@ -327,10 +334,10 @@ struct NewTaskForm: View {
     }
 
     private func submit() {
-        guard canStart, let project else { return }
+        guard blocked == nil, let project else { return }
         let goal = (writesGoal ? model.newGoal : model.goalChoice).trimmingCharacters(in: .whitespacesAndNewlines)
         onStart(NewTaskDraft(
-            task: task, name: name, startFrom: startFrom, hideWorktrees: hideWorktrees && project.showHideWorktrees,
+            task: model.task, name: name, startFrom: startFrom, hideWorktrees: hideWorktrees && project.showHideWorktrees,
             projectPath: project.id, goal: goal.isEmpty ? nil : goal, when: when,
             afterTaskIDs: chosenTasks.map(\.id), isGit: project.isGit, usesWorktree: usesWorktree,
             claude: claude

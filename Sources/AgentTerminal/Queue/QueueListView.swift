@@ -65,11 +65,11 @@ final class QueueListView: NSView, Themed {
         for (index, item) in rows.enumerated() {
             addRow(item, index: index)
         }
-        let add = NSButton(title: "+ Add prompt", target: self, action: #selector(addPressed))
-        add.styleAsBarLink()
-        add.alignment = .left
+        let add = BarLinkButton(title: "+ Add prompt")
+        add.target = self
+        add.action = #selector(addPressed)
         add.setAccessibilityLabel("Add prompt")
-        add.frame = NSRect(x: 10, y: 6, width: 120, height: 20)
+        add.frame = NSRect(x: 5, y: 6, width: add.intrinsicContentSize.width, height: 20)
         addSubview(add)
     }
 
@@ -80,6 +80,7 @@ final class QueueListView: NSView, Themed {
         let label = NSTextField(labelWithString: "\(index + 1)  \(mark)\(item.text)")
         label.font = .systemFont(ofSize: 11)
         label.lineBreakMode = .byTruncatingTail
+        label.toolTip = item.text
         label.textColor = item.id == selected ? Theme.text : Theme.mutedText
         label.frame = NSRect(x: 10, y: y, width: max(0, bounds.width - 76), height: 20)
         addSubview(label)

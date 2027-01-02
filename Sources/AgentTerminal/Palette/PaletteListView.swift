@@ -89,15 +89,8 @@ struct PaletteListView: View {
 
     var body: some View {
         if model.shown.isEmpty {
-            VStack(spacing: 10) {
-                Image(systemName: model.isLoadingChats ? "hourglass" : "magnifyingglass")
-                    .font(.system(size: 22))
-                    .accessibilityHidden(true)
-                Text(model.emptyText).font(.system(size: 13))
-            }
-            .foregroundStyle(Color(nsColor: Theme.mutedText))
-            .opacity(model.emptyText.isEmpty ? 0 : 1)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            EmptyPage(symbol: model.isLoadingChats ? "hourglass" : "magnifyingglass", title: model.emptyText)
+                .opacity(model.emptyText.isEmpty ? 0 : 1)
         } else {
             ScrollViewReader { scroll in
                 ScrollView {
@@ -162,7 +155,7 @@ private struct PaletteRow: View {
             .lineLimit(1)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color(nsColor: background), in: RoundedRectangle(cornerRadius: 9))
+            .background(Color(nsColor: background), in: RoundedRectangle(cornerRadius: Theme.cardRadius))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -200,6 +193,10 @@ struct PaletteFooter: View {
             Spacer()
             Button(action: onShortcuts) {
                 KeyHint(model.shortcutsKeys ?? "", "All shortcuts")
+                    .padding(.horizontal, 6)
+                    .frame(height: 24)
+                    .hoverFace()
+                    .padding(.horizontal, -6)
             }.buttonStyle(.plain)
         }
         .padding(.horizontal, 16)

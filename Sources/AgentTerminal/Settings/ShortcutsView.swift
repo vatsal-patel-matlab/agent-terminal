@@ -65,9 +65,7 @@ struct ShortcutsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.vertical, 10)
             if found.isEmpty {
-                Text("No shortcut found.")
-                    .foregroundStyle(Color(nsColor: Theme.mutedText))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyPage(symbol: "magnifyingglass", title: "No shortcut found")
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -106,8 +104,8 @@ struct ShortcutsView: View {
         .font(.system(size: 13))
         .padding(.horizontal, 10)
         .frame(height: 32)
-        .background(Color(nsColor: Theme.field), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: Theme.hairline)))
+        .background(Color(nsColor: Theme.field), in: RoundedRectangle(cornerRadius: Theme.paneRadius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.paneRadius).strokeBorder(Color(nsColor: Theme.hairline)))
     }
 
     @ViewBuilder
@@ -125,8 +123,7 @@ struct ShortcutsView: View {
                         row(rows[index])
                     }
                 }
-                .background(Color(nsColor: Theme.field), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: Theme.hairline)))
+                .card()
             }
         }
     }
@@ -139,7 +136,8 @@ struct ShortcutsView: View {
             if let action = item.action {
                 ShortcutKeysButton(action: action, keys: keys(of: item), settings: settings, recorder: recorder)
             } else {
-                KeycapsView(shortcut: item.keys)
+                // The same inset as the keys that can be clicked.
+                KeycapsView(shortcut: item.keys).padding(.horizontal, 6)
             }
         }
         .padding(.horizontal, 12)
@@ -164,10 +162,10 @@ private struct ShortcutKeysButton: View {
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         if settings.shortcuts.isChanged(action) {
-            Button { recorder.reset(action) } label: { Image(systemName: "arrow.uturn.backward") }
-                .buttonStyle(.borderless)
-                .help("Back to \(action.defaultShortcut?.symbols ?? "no keys")")
-                .accessibilityLabel("Reset the shortcut of \(action.title)")
+            RowButton(
+                symbol: "arrow.uturn.backward",
+                label: "Reset the shortcut of \(action.title) to \(action.defaultShortcut?.symbols ?? "no keys")"
+            ) { recorder.reset(action) }
         }
         Button { isRecording ? recorder.stop() : recorder.start(action) } label: {
             Group {
@@ -179,8 +177,9 @@ private struct ShortcutKeysButton: View {
                     KeycapsView(shortcut: keys)
                 }
             }
+            .padding(.horizontal, 6)
             .frame(minHeight: 28)
-            .contentShape(Rectangle())
+            .hoverFace(selected: isRecording ? Theme.selectedTab : nil)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isRecording ? "Press the new keys" : "Shortcut of \(action.title): \(keys.isEmpty ? "none" : keys)")

@@ -94,7 +94,7 @@ struct SettingsView: View {
             Divider()
             VStack(spacing: 0) {
                 if let problem = settings.problem {
-                    Label(problem, systemImage: "exclamationmark.triangle").font(.system(size: 12)).padding(10)
+                    ProblemBox(text: problem)
                 }
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -118,8 +118,7 @@ struct SettingsView: View {
                     .foregroundStyle(Color(nsColor: Theme.text))
                     .padding(.horizontal, 8)
                     .frame(height: 38)
-                    .background(Color(nsColor: isOpen ? Theme.selected : .clear), in: RoundedRectangle(cornerRadius: 9))
-                    .contentShape(Rectangle())
+                    .hoverFace(radius: Theme.cardRadius, selected: isOpen ? Theme.selected : nil)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOpen ? .isSelected : [])

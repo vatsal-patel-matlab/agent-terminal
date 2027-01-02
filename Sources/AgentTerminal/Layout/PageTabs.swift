@@ -31,15 +31,13 @@ struct PageTabs<ID: Hashable>: View {
         HStack(spacing: 6) {
             Text(item.title)
             if item.count > 0 {
-                Text("\(item.count)").monospacedDigit().foregroundStyle(Color(Theme.mutedText))
+                Text("\(item.count)").monospacedDigit().foregroundStyle(Color(Theme.codeText))
             }
         }
         .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(Color(item.id == selected ? Theme.text : Theme.mutedText))
+        .foregroundStyle(Color(item.id == selected ? Theme.text : Theme.codeText))
         .padding(.horizontal, 10)
         .frame(height: 22)
-        .background(item.id == selected ? Color(Theme.ink).opacity(0.11) : .clear)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius - 2))
-        .contentShape(Rectangle())
+        .hoverFace(radius: Theme.controlRadius - 2, selected: item.id == selected ? Theme.ink.withAlphaComponent(0.11) : nil)
     }
 }

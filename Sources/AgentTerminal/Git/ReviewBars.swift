@@ -11,10 +11,11 @@ final class ReviewBarModel: ObservableObject {
     @Published var sendTitle = "Send to Claude"
     @Published var sendEnabled = false
     @Published var sendHint: String?
+    @Published var sentNotice: String?
 
     var hasLines: Bool { !load.files.isEmpty && !load.tooLarge }
-    /// Only with comments, or with room for the hint.
-    func showsFooter(isNarrow: Bool) -> Bool { commentCount > 0 || (hasLines && !isNarrow) }
+    /// With lines to comment on, comments to send, or a send to tell about.
+    var showsFooter: Bool { commentCount > 0 || hasLines || sentNotice != nil }
 }
 
 /// Says what the lines below are, in one row.
@@ -35,7 +36,8 @@ struct ReviewHeaderBar: View {
             lineCounts
         }
         .font(.system(size: 12))
-        .padding(.horizontal, 12)
+        .padding(.leading, 6)
+        .padding(.trailing, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(Theme.surface(Theme.raised)))
         .overlay(alignment: .bottom) { Hairline() }
@@ -53,10 +55,13 @@ struct ReviewHeaderBar: View {
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color(Theme.mutedText))
             }
             .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 6)
+            .frame(height: 24)
             .contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .help(model.scope.file ?? "Choose what the lines below show")
+        .hoverFace()
+        .help(model.scope.file ?? "\(title)\nChoose what the lines below show")
         .accessibilityLabel("Shows \(title) \(place ?? "")")
     }
 
@@ -116,7 +121,13 @@ struct ReviewFooterBar: View {
         VStack(spacing: 0) {
             Hairline()
             Group {
-                if model.commentCount == 0 { hint } else { comments }
+                if model.commentCount > 0 {
+                    comments
+                } else if let words = model.sentNotice {
+                    sent(words)
+                } else {
+                    hint
+                }
             }
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -125,16 +136,26 @@ struct ReviewFooterBar: View {
         .foregroundStyle(Color(Theme.mutedText))
     }
 
+    private func sent(_ words: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(Theme.statusDone)).accessibilityHidden(true)
+            Text(words).foregroundStyle(Color(Theme.text))
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// A narrow panel keeps only the first: without it nobody finds out how to comment.
     private var hint: some View {
         HStack(spacing: 14) {
-            KeyHint("↩", "Comment for Claude")
-            if model.scope.hunkAction != nil { KeyHint("S", model.scope.hunkAction == "Stage block" ? "Stage block" : "Unstage block") }
-            if model.scope.file == nil {
+            KeyHint("↩", "or double-click a line to comment")
+            if !isNarrow, let action = model.scope.hunkAction { KeyHint("S", action) }
+            if !isNarrow, model.scope.file == nil {
                 KeyHint("[ ]", "Other file")
                 KeyHint("← →", "Fold")
             }
             Spacer(minLength: 0)
         }
+        .help("Shift-click or ⇧↑↓ selects several lines for one comment")
     }
 
     private var comments: some View {
@@ -145,10 +166,12 @@ struct ReviewFooterBar: View {
                 Spacer(minLength: 4)
                 Button("Clear", action: onClear)
                     .buttonStyle(DashboardButtonStyle(kind: .quiet))
+                    .help("Removes the comments without sending them")
                     .accessibilityLabel("Clear comments")
                 Button(model.sendTitle, action: onSend)
                     .buttonStyle(DashboardButtonStyle(kind: .accent))
                     .disabled(!model.sendEnabled)
+                    .help(model.sendHint ?? "Claude gets each comment with its lines")
             }
             if let sendHint = model.sendHint {
                 Label(sendHint, systemImage: "exclamationmark.triangle")

@@ -49,7 +49,15 @@ enum Theme {
     /// Only for the main button, with `onAccent` text on it.
     static var accent: NSColor { color(palette.accent) }
     static var onAccent: NSColor { color(palette.accent.readableInk) }
-    static var accentHover: NSColor { color(palette.accentHover) }
+    /// The palette's hover, unless the words on it would be hard to read there.
+    static var accentHover: NSColor { color(hoverFill) }
+    static var accentPressed: NSColor { color(hoverFill.mixed(with: awayFromInk, 0.2)) }
+    private static var hoverFill: HexColor {
+        let reads = palette.accent.readableInk.contrast(with: palette.accentHover) >= ThemePalette.readableContrast
+        return reads ? palette.accentHover : palette.accent.mixed(with: awayFromInk, 0.12)
+    }
+    /// Mixing a fill with this makes the words on it clearer.
+    private static var awayFromInk: HexColor { HexColor(palette.accent.readableInk.value == 0 ? 0xFFFFFF : 0) }
     /// The same hue, with enough contrast for text and lines.
     static var accentText: NSColor { color(palette.accentText) }
     static var cursor: NSColor { color(palette.cursor) }

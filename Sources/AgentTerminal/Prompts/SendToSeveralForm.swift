@@ -27,7 +27,10 @@ struct SendToSeveralForm: View {
     }
 
     private var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var maySend: Bool { !trimmedText.isEmpty && !chosen.isEmpty }
+    private var blocked: String? {
+        if trimmedText.isEmpty { return "Write the prompt." }
+        return chosen.isEmpty ? "Tick at least one agent." : nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -44,10 +47,13 @@ struct SendToSeveralForm: View {
                     .buttonStyle(DashboardButtonStyle(kind: .quiet))
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(chosen.count == 1 ? "Send to 1 Agent" : "Send to \(chosen.count) Agents", action: send)
+                BlockedReason(text: blocked)
+                Button(action: send) {
+                    ButtonFace(title: chosen.count == 1 ? "Send to 1 Agent" : "Send to \(chosen.count) Agents", shortcut: "⌘↩")
+                }
                     .buttonStyle(DashboardButtonStyle(kind: .accent))
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(!maySend)
+                    .disabled(blocked != nil)
             }
         }
         .foregroundStyle(Color(nsColor: Theme.text))
@@ -88,6 +94,6 @@ struct SendToSeveralForm: View {
     }
 
     private func send() {
-        if maySend { onSend(trimmedText, agents.map(\.id).filter(chosen.contains)) }
+        if blocked == nil { onSend(trimmedText, agents.map(\.id).filter(chosen.contains)) }
     }
 }

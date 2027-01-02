@@ -5,7 +5,8 @@ import AppKit
 extension WorkspaceController {
     func deleteSaved<Item>(_ name: String, from library: SavedItemLibrary<Item>?, noun: String, detail: String?) {
         Task {
-            guard await askGit("Delete the \(noun) \"\(name)\"?", detail: detail, button: "Delete") else { return }
+            let title = "Delete the \(noun) \"\(name)\"?"
+            guard await askGit(title, detail: detail, button: "Delete", destroys: true) else { return }
             changeSaved(library, noun: noun) { await $0.delete(name) }
         }
     }

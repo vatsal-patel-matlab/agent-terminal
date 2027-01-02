@@ -19,6 +19,8 @@ final class BrowserPage: NSObject {
     private(set) var console: [String] = []
     /// Why the last page did not load.
     private(set) var loadProblem: String?
+    /// False when loading the same again cannot help.
+    private var canRetry = false
     /// The page that did not load. WebKit forgets it, but Reload must try it again.
     private var failedURL: URL?
     private var openedURL: URL?
@@ -48,6 +50,8 @@ final class BrowserPage: NSObject {
             webView.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.pageChanged() } },
             webView.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.pageChanged() } },
             webView.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.pageChanged() } },
+            webView.observe(\.canGoBack) { [weak self] _, _ in MainActor.assumeIsolated { self?.pageChanged() } },
+            webView.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.pageChanged() } },
         ]
     }
 
@@ -100,7 +104,7 @@ final class BrowserPage: NSObject {
     }
 
     private func pageChanged() {
-        view.update(address: failedURL ?? webView.url, problem: loadProblem)
+        view.update(address: failedURL ?? webView.url, problem: loadProblem, canRetry: canRetry)
     }
 
     private func loadFailed(_ error: Error) {
@@ -110,6 +114,7 @@ final class BrowserPage: NSObject {
         let wasRefused = error.domain == Self.webKitErrors && error.code == Self.interruptedByPolicy
         if wasReplaced || wasRefused { return }
         loadProblem = error.localizedDescription
+        canRetry = true
         failedURL = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? openedURL
         pageChanged()
         Log.browser.error("page failed code=\(error.code, privacy: .public)")
@@ -138,6 +143,7 @@ extension BrowserPage: WKNavigationDelegate {
         if response.isForMainFrame { httpStatus = (response.response as? HTTPURLResponse)?.statusCode }
         if response.canShowMIMEType { return .allow }
         loadProblem = "This file cannot be shown here. Use \(BrowserPageView.openOutsideLabel)."
+        canRetry = false
         pageChanged()
         return .cancel
     }
@@ -154,6 +160,7 @@ extension BrowserPage: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation) {
         guard webView.url?.absoluteString == "about:blank" else { return }
         loadProblem = "This address cannot be opened. Browsers block some ports, so try another one."
+        canRetry = true
         failedURL = openedURL
         pageChanged()
     }
@@ -168,6 +175,7 @@ extension BrowserPage: WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loadProblem = "The page crashed. Reload it."
+        canRetry = true
         pageChanged()
         Log.browser.error("page process ended")
     }

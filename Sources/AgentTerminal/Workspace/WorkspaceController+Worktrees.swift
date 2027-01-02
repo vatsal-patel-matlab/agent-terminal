@@ -192,8 +192,8 @@ extension WorkspaceController {
                 return
             }
             let name = (path as NSString).lastPathComponent
-            guard await askGit("Remove the worktree \"\(name)\"?", detail: check.reason, button: "Remove"), !isUsed()
-            else { return }
+            let title = "Remove the worktree \"\(name)\"?"
+            guard await askGit(title, detail: check.reason, button: "Remove", destroys: true), !isUsed() else { return }
             if let problem = await remover.remove(path, main: main, keepsBranch: check.keepsBranch) {
                 showGitNotice(problem)
             }

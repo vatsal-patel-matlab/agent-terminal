@@ -27,10 +27,17 @@ class HoverView: NSView, Themed {
 
     func fadeBackground(to color: NSColor) {
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.12
+            context.duration = Motion.isAllowed ? 0.12 : 0
             context.allowsImplicitAnimation = true
             layer?.backgroundColor = color.cgColor
         }
+    }
+
+    /// A hidden view gets no exit event, and would come back looking hovered.
+    override func viewDidHide() {
+        super.viewDidHide()
+        isHovered = false
+        appearanceDidChange()
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -51,6 +58,13 @@ final class StripIconButton: HoverView {
     private let onPress: () -> Void
     /// The tooltip, also for VoiceOver.
     var label: String { didSet { showLabel() } }
+    var isEnabled = true {
+        didSet {
+            button.isEnabled = isEnabled
+            alphaValue = isEnabled ? 1 : 0.4
+            appearanceDidChange()
+        }
+    }
 
     init(symbol: String, label: String, pointSize: CGFloat = 13, onPress: @escaping () -> Void) {
         self.onPress = onPress
@@ -74,8 +88,9 @@ final class StripIconButton: HoverView {
     }
 
     override func appearanceDidChange() {
-        fadeBackground(to: isHovered ? Theme.selectedTab : .clear)
-        button.contentTintColor = isHovered ? Theme.text : Theme.mutedText
+        let isLit = isHovered && isEnabled
+        fadeBackground(to: isLit ? Theme.selectedTab : .clear)
+        button.contentTintColor = isLit ? Theme.text : Theme.mutedText
     }
 
     @objc private func pressed() {

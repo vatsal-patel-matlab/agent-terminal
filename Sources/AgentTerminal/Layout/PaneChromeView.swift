@@ -226,8 +226,8 @@ final class PaneChromeView: NSView, Themed {
 
     func refreshQueue() {
         let queue = delegate?.paneChromeViewQueue(self) ?? PromptQueue()
-        queueBar.update(queue)
         let expanded = delegate?.paneChromeViewQueueExpanded(self) == true && !queue.items.isEmpty
+        queueBar.update(queue, expanded: expanded)
         queueList.isHidden = !expanded
         if expanded {
             queueList.frame.size.width = bounds.width

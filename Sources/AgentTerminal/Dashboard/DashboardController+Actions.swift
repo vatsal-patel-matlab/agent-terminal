@@ -232,7 +232,8 @@ extension DashboardController {
     func removeSelectedTask() {
         guard let id = model.selectedRow?.task else { return }
         Task {
-            guard await workspace.askGit("Remove this task from the list?", detail: "Its text is deleted. Its files stay.", button: "Remove")
+            let detail = "Its text is deleted. Its files stay."
+            guard await workspace.askGit("Remove this task from the list?", detail: detail, button: "Remove", destroys: true)
             else { return }
             removeTask(id)
         }

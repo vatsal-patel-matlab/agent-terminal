@@ -49,39 +49,14 @@ struct SourceControlView: View {
     private var commitButton: some View {
         let rule = model.rule
         return Button(action: actions.commit) {
-            HStack(spacing: 6) {
-                Text(rule.title)
-                Text("⌘↩").opacity(0.7).accessibilityHidden(true)
-            }
-            .frame(maxWidth: .infinity)
+            // A button that cannot be pressed says why, in the same place.
+            ButtonFace(title: rule.problem ?? rule.title, shortcut: rule.problem == nil ? "⌘↩" : nil)
+                .frame(maxWidth: .infinity)
         }
-        .buttonStyle(DashboardButtonStyle(kind: .accent, fillsWidth: true))
+        .buttonStyle(DashboardButtonStyle(kind: .accent, fillsWidth: true, showsReason: rule.problem != nil))
         .disabled(rule.problem != nil || model.busy != nil)
         .help(rule.problem ?? "Commits to \(model.status.branch ?? "")")
+        .accessibilityLabel(rule.title)
         .accessibilityHint(rule.problem ?? "")
-    }
-}
-
-/// What Git or a Git hook said. All of it can be read and copied.
-private struct ProblemBox: View {
-    let text: String
-    let onClose: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(Color(Theme.statusFailed)).accessibilityLabel("Problem")
-            ScrollView {
-                Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: 110)
-            .fixedSize(horizontal: false, vertical: true)
-            Button(action: onClose) { Image(systemName: "xmark").frame(width: 18, height: 18) }
-                .buttonStyle(.plain).foregroundStyle(Color(Theme.mutedText)).accessibilityLabel("Hide this problem")
-        }
-        .font(.system(size: 12))
-        .foregroundStyle(Color(Theme.text))
-        .padding(.horizontal, SourceControlView.edge)
-        .padding(.vertical, 8)
-        .background(Color(Theme.statusFailed).opacity(0.10))
     }
 }

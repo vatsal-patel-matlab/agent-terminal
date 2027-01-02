@@ -50,15 +50,10 @@ struct MergeTestsArea: View {
 
     private var commandField: some View {
         TextField("For example: swift test", text: $model.testsCommand)
-            .textFieldStyle(.plain)
             .font(.system(size: 12, design: .monospaced))
             .foregroundStyle(Color(Theme.text))
             .disabled(model.testsRunning)
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Color(Theme.window))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
-            .overlay { RoundedRectangle(cornerRadius: Theme.controlRadius).stroke(Color(Theme.hairline), lineWidth: 1) }
+            .inputFace(height: 28)
             .accessibilityLabel("Test command")
     }
 

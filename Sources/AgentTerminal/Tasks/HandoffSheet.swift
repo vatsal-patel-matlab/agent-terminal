@@ -111,9 +111,7 @@ private struct HandoffForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Hand off \(model.agentName)")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color(nsColor: Theme.text))
+            SheetTitle(symbol: DashboardAction.handOff.symbol, title: "Hand off \(model.agentName)")
                 .padding(.bottom, 14)
             field("To") {
                 Picker("To", selection: $model.destinationID) {
@@ -142,14 +140,8 @@ private struct HandoffForm: View {
                 .padding(12)
                 .frame(height: 210)
                 .background(Color(nsColor: Theme.window))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(nsColor: Theme.hairline)))
+                .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius).stroke(Color(nsColor: Theme.hairline)))
                 .accessibilityLabel("Message")
-            if let problem = model.problem {
-                Text(problem)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color(nsColor: Theme.statusPermission))
-                    .padding(.top, 8)
-            }
             if model.uncommitted {
                 HStack(spacing: 8) {
                     Text("Uncommitted work would be missing.")
@@ -160,9 +152,10 @@ private struct HandoffForm: View {
                 }
                 .padding(.top, 8)
             }
-            Text("This is exactly what the other agent gets. You can change it.")
+            // Why there is nothing to send takes the place of the hint, so the sheet does not jump.
+            Text(blocked ?? "This is exactly what the other agent gets. You can change it.")
                 .font(.system(size: 12))
-                .foregroundStyle(Color(nsColor: Theme.mutedText))
+                .foregroundStyle(Color(nsColor: blocked == nil ? Theme.mutedText : Theme.statusPermission))
                 .padding(.top, 6)
                 .padding(.bottom, 18)
             HStack(spacing: 8) {
@@ -174,15 +167,23 @@ private struct HandoffForm: View {
                     Button("Ask the agent for a summary", action: onAskSummary)
                         .buttonStyle(DashboardButtonStyle(kind: .filled))
                 }
-                Button("Hand off ⌘↩", action: submit)
+                Button(action: submit) { ButtonFace(title: "Hand off", shortcut: "⌘↩") }
                     .buttonStyle(DashboardButtonStyle(kind: .accent))
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(blocked != nil)
+                    .help(blocked ?? "")
+                    .accessibilityHint(blocked ?? "")
             }
         }
         .padding(22)
         .frame(width: 560)
         .background(Color(nsColor: Theme.raised))
+    }
+
+    /// Why there is nothing to send.
+    private var blocked: String? {
+        guard model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return model.problem ?? "The message is empty. Write it, or tick a part to include."
     }
 
     private var filesLabel: String {

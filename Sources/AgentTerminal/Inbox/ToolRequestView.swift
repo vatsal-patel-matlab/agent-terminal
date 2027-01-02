@@ -105,6 +105,7 @@ struct ToolRequestView: View {
                 Button(action: actions.allow) { ButtonFace(title: "Allow", symbol: "checkmark", shortcut: "⌘↩") }
                     .buttonStyle(DashboardButtonStyle(kind: .filled))
                     .disabled(allowLocked)
+                    .help(allowLocked ? "Locked for a moment after an answer, so a second press cannot allow this unseen" : "")
                     .accessibilityLabel("Allow: \(tool.summary)")
             }
             Button(action: actions.deny) { ButtonFace(title: "Deny", symbol: "xmark", shortcut: "⌘⌫") }

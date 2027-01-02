@@ -88,17 +88,13 @@ private struct WorktreeList: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
+                    if model.rows.isEmpty { noFolder }
                     ForEach(model.rows) { row in
                         WorktreeCard(row: row, isChosen: isFocused && row.id == model.chosen, actions: model.actions)
                             .id(row.id)
                     }
                     if model.rows.count == 1 { explanation }
-                    if model.rows.isEmpty { note("Open a tab in a Git folder to see its worktrees.") }
-                    Button(action: model.actions.newTask) {
-                        ButtonFace(title: "New agent", symbol: "plus", shortcut: model.shortcuts.shortcut(for: .newTask)?.symbols).frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(DashboardButtonStyle(kind: .filled, fillsWidth: true))
-                    .padding(.top, 8)
+                    if !model.rows.isEmpty { newAgent(fillsWidth: true).padding(.top, 8) }
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -118,12 +114,22 @@ private struct WorktreeList: View {
         .accessibilityLabel("Worktrees")
     }
 
-    private var explanation: some View {
-        note("A worktree is a separate copy of the project on its own branch. Tick it for a new agent, or ask Claude to make one. Then agents cannot get in each other's way.")
+    private var noFolder: some View {
+        EmptyPage(symbol: "arrow.triangle.branch", title: "No worktrees here", text: "Open a tab in a Git folder to see its worktrees.") {
+            newAgent(fillsWidth: false)
+        }
     }
 
-    private func note(_ text: String) -> some View {
-        Text(text)
+    private func newAgent(fillsWidth: Bool) -> some View {
+        Button(action: model.actions.newTask) {
+            ButtonFace(title: "New agent", symbol: "plus", shortcut: model.shortcuts.shortcut(for: .newTask)?.symbols)
+                .frame(maxWidth: fillsWidth ? .infinity : nil)
+        }
+        .buttonStyle(DashboardButtonStyle(kind: .filled, fillsWidth: fillsWidth))
+    }
+
+    private var explanation: some View {
+        Text("A worktree is a separate copy of the project on its own branch. Tick it for a new agent, or ask Claude to make one. Then agents cannot get in each other's way.")
             .font(.system(size: 12))
             .lineSpacing(3)
             .foregroundStyle(Color(Theme.mutedText))

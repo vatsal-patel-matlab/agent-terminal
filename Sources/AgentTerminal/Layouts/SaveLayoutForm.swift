@@ -59,7 +59,8 @@ struct SaveLayoutForm: View {
                     .buttonStyle(DashboardButtonStyle(kind: .quiet))
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(model.replaces ? "Replace" : "Save", action: onSave)
+                BlockedReason(text: model.trimmedName.isEmpty ? "Give it a name." : nil)
+                Button(action: onSave) { ButtonFace(title: model.replaces ? "Replace" : "Save", shortcut: "↩") }
                     .buttonStyle(DashboardButtonStyle(kind: .accent))
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.trimmedName.isEmpty)

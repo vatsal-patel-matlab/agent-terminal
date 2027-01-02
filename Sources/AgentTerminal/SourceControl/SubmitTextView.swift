@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Plain text of several lines. Return makes a new line, Cmd+Return sends.
+/// Plain text of several lines. Return makes a new line, Cmd+Return sends, Tab leaves.
 @MainActor
 final class SubmitTextView: NSTextView, Themed {
     static let escapeKey: UInt16 = 53
@@ -38,6 +38,28 @@ final class SubmitTextView: NSTextView, Themed {
 
     override func cancelOperation(_ sender: Any?) {
         onEscape?()
+    }
+
+    // AppKit asks an input method first, so a Tab for marked text never gets here.
+    override func insertTab(_ sender: Any?) {
+        leave { $0.nextValidKeyView }
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        leave { $0.previousValidKeyView }
+    }
+
+    /// Option+Tab.
+    override func insertTabIgnoringFieldEditor(_ sender: Any?) {
+        insertText("\t", replacementRange: selectedRange())
+    }
+
+    /// With no control to go to, or only a terminal, the keyboard stays here.
+    private func leave(_ neighbour: (NSView) -> NSView?) {
+        // These boxes appear after their window did, so its Tab order may not know them yet.
+        window?.recalculateKeyViewLoop()
+        guard let next = neighbour(self), !(next is AgentTerminalView) else { return }
+        window?.makeFirstResponder(next)
     }
 
     override func keyDown(with event: NSEvent) {

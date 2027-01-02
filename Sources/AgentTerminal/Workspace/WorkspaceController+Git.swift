@@ -285,13 +285,14 @@ extension WorkspaceController: GitPaneSource {
     }
 
     /// A sheet on the window, so terminals go on. True when the button was pressed.
-    func askGit(_ text: String, detail: String?, button: String?, cancel: String = "Cancel") async -> Bool {
+    /// `destroys`: the button deletes something that cannot be brought back.
+    func askGit(
+        _ text: String, detail: String?, button: String?, cancel: String = "Cancel", destroys: Bool = false
+    ) async -> Bool {
         guard let window else { return false }
-        let alert = NSAlert()
-        alert.messageText = text
-        alert.informativeText = detail ?? ""
-        if let button { alert.addButton(withTitle: button) }
-        alert.addButton(withTitle: button == nil ? "OK" : cancel)
+        let alert = CloseConfirmation.question(
+            text, detail: detail ?? "", button: button, cancel: cancel, destroys: destroys
+        )
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn && button != nil
     }
 }
